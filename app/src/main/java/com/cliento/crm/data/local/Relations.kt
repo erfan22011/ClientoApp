@@ -25,8 +25,30 @@ data class CustomerWithRelations(
             entityColumn = "tag_id"
         )
     )
-    val tags: List<TagEntity> = emptyList()
-)
+    val tags: List<TagEntity> = emptyList(),
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "customer_id"
+    )
+    val extraPhones: List<CustomerPhoneEntity> = emptyList(),
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "customer_id"
+    )
+    val extraSubscriptions: List<CustomerSubscriptionEntity> = emptyList()
+) {
+    val allPhones: List<String>
+        get() = (listOf(customer.phoneNumber) + extraPhones.map { it.phoneNumber })
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+
+    val allSubscriptions: List<String>
+        get() = (listOf(customer.subscriptionName) + extraSubscriptions.map { it.subscriptionName })
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+}
 
 data class GroupWithCount(
     @Embedded val group: GroupEntity,

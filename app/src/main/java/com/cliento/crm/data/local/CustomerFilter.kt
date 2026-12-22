@@ -82,6 +82,14 @@ object CustomerQueryBuilder {
                     OR c.normalized_subscription LIKE ?
                     OR c.normalized_notes LIKE ?
                     OR EXISTS (
+                        SELECT 1 FROM customer_phones cp
+                        WHERE cp.customer_id = c.id AND (cp.normalized_phone LIKE ? OR cp.phone_number LIKE ?)
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM customer_subscriptions cs
+                        WHERE cs.customer_id = c.id AND cs.normalized_subscription LIKE ?
+                    )
+                    OR EXISTS (
                         SELECT 1 FROM customer_tag_cross_ref ctr
                         INNER JOIN tags t ON t.id = ctr.tag_id
                         WHERE ctr.customer_id = c.id AND t.normalized_name LIKE ?
@@ -91,6 +99,9 @@ object CustomerQueryBuilder {
             args.add(textLike)
             args.add(phoneLike)
             args.add(textLike)
+            args.add(textLike)
+            args.add(textLike)
+            args.add(phoneLike)
             args.add(textLike)
             args.add(textLike)
             args.add(textLike)
@@ -112,8 +123,18 @@ object CustomerQueryBuilder {
         }
 
         if (filter.subscriptionName.isNotBlank()) {
-            whereClauses.add("c.normalized_subscription LIKE ?")
-            args.add("%${DigitUtils.normalizeForSearch(filter.subscriptionName)}%")
+            val subLike = "%${DigitUtils.normalizeForSearch(filter.subscriptionName)}%"
+            whereClauses.add(
+                """(
+                    c.normalized_subscription LIKE ?
+                    OR EXISTS (
+                        SELECT 1 FROM customer_subscriptions cs
+                        WHERE cs.customer_id = c.id AND cs.normalized_subscription LIKE ?
+                    )
+                )"""
+            )
+            args.add(subLike)
+            args.add(subLike)
         }
 
         filter.groupId?.let { gid ->

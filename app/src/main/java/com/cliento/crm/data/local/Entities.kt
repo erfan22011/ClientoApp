@@ -67,7 +67,7 @@ data class CustomerEntity(
     @ColumnInfo(name = "normalized_subscription")
     val normalizedSubscription: String = "",
     @ColumnInfo(name = "purchase_status")
-    val purchaseStatus: PurchaseStatus = PurchaseStatus.NOT_PURCHASED,
+    val purchaseStatus: PurchaseStatus = PurchaseStatus.PURCHASED,
     @ColumnInfo(name = "purchase_amount")
     val purchaseAmount: Long = 0L,
     @ColumnInfo(name = "notes")
@@ -84,6 +84,60 @@ data class CustomerEntity(
     val isDeleted: Boolean = false,
     @ColumnInfo(name = "deleted_at")
     val deletedAt: Long? = null
+)
+
+@Serializable
+@Entity(
+    tableName = "customer_phones",
+    foreignKeys = [
+        ForeignKey(
+            entity = CustomerEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["customer_id"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["customer_id"]),
+        Index(value = ["normalized_phone"], unique = true)
+    ]
+)
+data class CustomerPhoneEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    @ColumnInfo(name = "customer_id")
+    val customerId: Long,
+    @ColumnInfo(name = "phone_number")
+    val phoneNumber: String,
+    @ColumnInfo(name = "normalized_phone")
+    val normalizedPhone: String
+)
+
+@Serializable
+@Entity(
+    tableName = "customer_subscriptions",
+    foreignKeys = [
+        ForeignKey(
+            entity = CustomerEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["customer_id"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [
+        Index(value = ["customer_id"]),
+        Index(value = ["normalized_subscription"])
+    ]
+)
+data class CustomerSubscriptionEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    @ColumnInfo(name = "customer_id")
+    val customerId: Long,
+    @ColumnInfo(name = "subscription_name")
+    val subscriptionName: String,
+    @ColumnInfo(name = "normalized_subscription")
+    val normalizedSubscription: String
 )
 
 @Serializable

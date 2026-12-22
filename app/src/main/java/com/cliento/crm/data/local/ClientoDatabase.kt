@@ -5,10 +5,14 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
         CustomerEntity::class,
+        CustomerPhoneEntity::class,
+        CustomerSubscriptionEntity::class,
         GroupEntity::class,
         CustomerGroupCrossRef::class,
         TagEntity::class,
@@ -16,7 +20,7 @@ import androidx.room.TypeConverters
         SmsTemplateEntity::class,
         OperationLogEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -30,6 +34,38 @@ abstract class ClientoDatabase : RoomDatabase() {
     companion object {
         const val DATABASE_NAME = "cliento.db"
 
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `customer_phones` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `customer_id` INTEGER NOT NULL,
+                        `phone_number` TEXT NOT NULL,
+                        `normalized_phone` TEXT NOT NULL,
+                        FOREIGN KEY(`customer_id`) REFERENCES `customers`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_customer_phones_customer_id` ON `customer_phones` (`customer_id`)")
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_customer_phones_normalized_phone` ON `customer_phones` (`normalized_phone`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `customer_subscriptions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `customer_id` INTEGER NOT NULL,
+                        `subscription_name` TEXT NOT NULL,
+                        `normalized_subscription` TEXT NOT NULL,
+                        FOREIGN KEY(`customer_id`) REFERENCES `customers`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_customer_subscriptions_customer_id` ON `customer_subscriptions` (`customer_id`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_customer_subscriptions_normalized_subscription` ON `customer_subscriptions` (`normalized_subscription`)")
+            }
+        }
+
         @Volatile
         private var instance: ClientoDatabase? = null
 
@@ -40,6 +76,7 @@ abstract class ClientoDatabase : RoomDatabase() {
                     ClientoDatabase::class.java,
                     DATABASE_NAME
                 )
+                    .addMigrations(MIGRATION_1_2)
                     // Never use fallbackToDestructiveMigration() to protect user data.
                     .build()
                     .also { instance = it }

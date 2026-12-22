@@ -19,6 +19,8 @@ interface CustomerDao {
     @RawQuery(
         observedEntities = [
             CustomerEntity::class,
+            CustomerPhoneEntity::class,
+            CustomerSubscriptionEntity::class,
             CustomerGroupCrossRef::class,
             CustomerTagCrossRef::class,
             GroupEntity::class,
@@ -42,6 +44,39 @@ interface CustomerDao {
     @Query("SELECT * FROM customers WHERE normalized_phone = :normalizedPhone LIMIT 1")
     suspend fun findByNormalizedPhone(normalizedPhone: String): CustomerEntity?
 
+    @Query("SELECT * FROM customer_phones WHERE normalized_phone = :normalizedPhone LIMIT 1")
+    suspend fun findExtraPhoneByNormalized(normalizedPhone: String): CustomerPhoneEntity?
+
+    @Query("SELECT * FROM customer_phones ORDER BY id ASC")
+    suspend fun getAllExtraPhones(): List<CustomerPhoneEntity>
+
+    @Query("SELECT * FROM customer_subscriptions ORDER BY id ASC")
+    suspend fun getAllExtraSubscriptions(): List<CustomerSubscriptionEntity>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertExtraPhones(phones: List<CustomerPhoneEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExtraPhonesReplace(phones: List<CustomerPhoneEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertExtraSubscriptions(subscriptions: List<CustomerSubscriptionEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertExtraSubscriptionsReplace(subscriptions: List<CustomerSubscriptionEntity>)
+
+    @Query("DELETE FROM customer_phones WHERE customer_id = :customerId")
+    suspend fun clearExtraPhonesForCustomer(customerId: Long)
+
+    @Query("DELETE FROM customer_subscriptions WHERE customer_id = :customerId")
+    suspend fun clearExtraSubscriptionsForCustomer(customerId: Long)
+
+    @Query("DELETE FROM customer_phones")
+    suspend fun deleteAllExtraPhones()
+
+    @Query("DELETE FROM customer_subscriptions")
+    suspend fun deleteAllExtraSubscriptions()
+
     @Query("SELECT * FROM customers ORDER BY id ASC")
     suspend fun getAllRaw(): List<CustomerEntity>
 
@@ -53,23 +88,43 @@ interface CustomerDao {
     @Query("SELECT * FROM customers WHERE id IN (:ids)")
     suspend fun getByIdsWithRelations(ids: List<Long>): List<CustomerWithRelations>
 
-    @Query("SELECT DISTINCT subscription_name FROM customers WHERE is_deleted = 0 AND subscription_name != '' ORDER BY subscription_name ASC")
+    @Query(
+        """
+        SELECT DISTINCT name FROM (
+            SELECT subscription_name AS name FROM customers WHERE is_deleted = 0 AND subscription_name != ''
+            UNION
+            SELECT cs.subscription_name AS name FROM customer_subscriptions cs
+            INNER JOIN customers c ON c.id = cs.customer_id
+            WHERE c.is_deleted = 0 AND cs.subscription_name != ''
+        )
+        ORDER BY name ASC
+        """
+    )
     fun observeSubscriptionNames(): Flow<List<String>>
 
     @Query(
         """
-        SELECT * FROM customers
-        WHERE is_deleted = 0
+        SELECT * FROM customers c
+        WHERE c.is_deleted = 0
           AND (
-              normalized_subscription LIKE '%' || :normQuery || '%'
-              OR normalized_name LIKE '%' || :normQuery || '%'
-              OR normalized_phone LIKE '%' || :normQuery || '%'
+              c.normalized_subscription LIKE '%' || :normQuery || '%'
+              OR c.normalized_name LIKE '%' || :normQuery || '%'
+              OR c.normalized_phone LIKE '%' || :normQuery || '%'
+              OR EXISTS (
+                  SELECT 1 FROM customer_phones cp
+                  WHERE cp.customer_id = c.id AND cp.normalized_phone LIKE '%' || :normQuery || '%'
+              )
+              OR EXISTS (
+                  SELECT 1 FROM customer_subscriptions cs
+                  WHERE cs.customer_id = c.id AND cs.normalized_subscription LIKE '%' || :normQuery || '%'
+              )
           )
         ORDER BY
-          CASE WHEN normalized_subscription = :normQuery THEN 0
-               WHEN normalized_subscription LIKE :normQuery || '%' THEN 1
+          CASE WHEN c.normalized_subscription = :normQuery THEN 0
+               WHEN EXISTS (SELECT 1 FROM customer_subscriptions cs WHERE cs.customer_id = c.id AND cs.normalized_subscription = :normQuery) THEN 0
+               WHEN c.normalized_subscription LIKE :normQuery || '%' THEN 1
                ELSE 2 END,
-          updated_at DESC
+          c.updated_at DESC
         LIMIT 8
         """
     )

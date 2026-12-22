@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,7 +21,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AddCircle
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -39,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.cliento.crm.core.util.CurrencyFormatter
 import com.cliento.crm.core.util.CustomerValidator
 import com.cliento.crm.core.util.DateUtils
+import com.cliento.crm.core.util.PhoneNormalizer
 import com.cliento.crm.core.util.ValidationError
 import com.cliento.crm.data.local.GroupWithCount
 import com.cliento.crm.data.local.PurchaseStatus
@@ -76,16 +81,25 @@ fun CustomerEditorScreen(
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
 
+    val stringListSaver = remember {
+        listSaver<List<String>, String>(
+            save = { ArrayList(it) },
+            restore = { it }
+        )
+    }
     var fullName by rememberSaveable { mutableStateOf("") }
     var phone by rememberSaveable(initialPhone) { mutableStateOf(initialPhone) }
+    var extraPhones by rememberSaveable(stateSaver = stringListSaver) { mutableStateOf(emptyList()) }
     var subscription by rememberSaveable(initialSubscription) { mutableStateOf(initialSubscription) }
-    var status by rememberSaveable { mutableStateOf(PurchaseStatus.NOT_PURCHASED) }
+    var extraSubscriptions by rememberSaveable(stateSaver = stringListSaver) { mutableStateOf(emptyList()) }
+    var status by rememberSaveable { mutableStateOf(PurchaseStatus.PURCHASED) }
     var amountText by rememberSaveable { mutableStateOf("0") }
     var notes by rememberSaveable { mutableStateOf("") }
     var lastMessageText by rememberSaveable { mutableStateOf("") }
     var selectedGroupIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var selectedTagIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var errors by remember { mutableStateOf<List<ValidationError>>(emptyList()) }
+    var extraPhoneError by remember { mutableStateOf<String?>(null) }
     var dateError by remember { mutableStateOf<String?>(null) }
     var isSaving by remember { mutableStateOf(false) }
 
@@ -95,7 +109,9 @@ fun CustomerEditorScreen(
             if (loaded != null) {
                 fullName = loaded.customer.fullName
                 phone = loaded.customer.phoneNumber
+                extraPhones = loaded.extraPhones.map { it.phoneNumber }
                 subscription = loaded.customer.subscriptionName
+                extraSubscriptions = loaded.extraSubscriptions.map { it.subscriptionName }
                 status = loaded.customer.purchaseStatus
                 amountText = loaded.customer.purchaseAmount.toString()
                 notes = loaded.customer.notes
@@ -107,6 +123,8 @@ fun CustomerEditorScreen(
     }
 
     val unitLabel = if (currency == CurrencyUnit.TOMAN) s.toman else s.rial
+    val extraSubLabel = if (s.isPersian) "اشتراک دیگر" else "Extra subscription"
+    val extraPhoneLabel = if (s.isPersian) "شماره دیگر" else "Extra phone"
 
     Scaffold(
         modifier = Modifier
@@ -133,12 +151,41 @@ fun CustomerEditorScreen(
                         onClick = {
                             if (isSaving) return@Button
                             scope.launch {
-                                val isDup = repository.isPhoneTaken(phone, excludeCustomerId = customerId)
-                                val validationErrors = CustomerValidator.validate(subscription, phone, amountText, isDup)
+                                val nonBlankExtraPhones = extraPhones.map { it.trim() }.filter { it.isNotEmpty() }
+                                val allNormalized = (listOf(phone) + nonBlankExtraPhones)
+                                    .map { PhoneNormalizer.normalize(it) }
+                                val hasInternalDup = allNormalized.filter { it.isNotEmpty() }.let { list ->
+                                    list.toSet().size != list.size
+                                }
+                                val isPrimaryDup = repository.isPhoneTaken(phone, excludeCustomerId = customerId)
+                                val validationErrors = CustomerValidator.validate(
+                                    subscriptionName = subscription,
+                                    phoneNumber = phone,
+                                    purchaseAmountRaw = amountText,
+                                    isDuplicatePhone = isPrimaryDup || hasInternalDup
+                                )
                                 if (validationErrors.isNotEmpty()) {
                                     errors = validationErrors
                                     return@launch
                                 }
+
+                                // Validate extra phones
+                                var extraErr: String? = null
+                                for (ep in nonBlankExtraPhones) {
+                                    if (!PhoneNormalizer.isValid(ep)) {
+                                        extraErr = s.errPhoneInvalid
+                                        break
+                                    }
+                                    if (repository.isPhoneTaken(ep, excludeCustomerId = customerId)) {
+                                        extraErr = s.errPhoneDuplicate
+                                        break
+                                    }
+                                }
+                                if (extraErr != null) {
+                                    extraPhoneError = extraErr
+                                    return@launch
+                                }
+
                                 val lastMsgAt = if (lastMessageText.isBlank()) {
                                     null
                                 } else {
@@ -149,6 +196,7 @@ fun CustomerEditorScreen(
                                     }
                                     parsed
                                 }
+
                                 isSaving = true
                                 val amount = CurrencyFormatter.parseAmount(amountText) ?: 0L
                                 val result = repository.saveCustomer(
@@ -161,14 +209,17 @@ fun CustomerEditorScreen(
                                     notes = notes,
                                     lastMessageAt = lastMsgAt,
                                     groupIds = selectedGroupIds,
-                                    tagIds = selectedTagIds
+                                    tagIds = selectedTagIds,
+                                    extraPhones = nonBlankExtraPhones,
+                                    extraSubscriptions = extraSubscriptions.map { it.trim() }.filter { it.isNotEmpty() }
                                 )
                                 isSaving = false
                                 result.onSuccess { savedId ->
                                     onSaved(savedId)
                                 }.onFailure { err ->
-                                    if (err.message == "DUPLICATE_PHONE") {
-                                        errors = listOf(ValidationError.PHONE_DUPLICATE)
+                                    when (err.message) {
+                                        "DUPLICATE_PHONE" -> errors = listOf(ValidationError.PHONE_DUPLICATE)
+                                        "INVALID_EXTRA_PHONE" -> extraPhoneError = s.errPhoneInvalid
                                     }
                                 }
                             }
@@ -197,35 +248,174 @@ fun CustomerEditorScreen(
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedTextField(
-                value = subscription,
-                onValueChange = { subscription = it; errors = emptyList() },
-                label = { Text(s.subscriptionName) },
-                isError = ValidationError.SUBSCRIPTION_REQUIRED in errors,
-                supportingText = if (ValidationError.SUBSCRIPTION_REQUIRED in errors) { { Text(s.errSubscriptionRequired) } } else null,
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+            // Primary subscription + dynamic "+" button when non-blank
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OutlinedTextField(
+                    value = subscription,
+                    onValueChange = { subscription = it; errors = emptyList() },
+                    label = { Text(s.subscriptionName) },
+                    isError = ValidationError.SUBSCRIPTION_REQUIRED in errors,
+                    supportingText = if (ValidationError.SUBSCRIPTION_REQUIRED in errors) { { Text(s.errSubscriptionRequired) } } else null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                )
+                if (subscription.isNotBlank() && extraSubscriptions.isEmpty()) {
+                    IconButton(
+                        onClick = { extraSubscriptions = extraSubscriptions + "" }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddCircle,
+                            contentDescription = extraSubLabel,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
+            }
 
+            // Extra subscriptions
+            extraSubscriptions.forEachIndexed { index, subValue ->
+                val isLast = index == extraSubscriptions.lastIndex
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    OutlinedTextField(
+                        value = subValue,
+                        onValueChange = { updated ->
+                            extraSubscriptions = extraSubscriptions.toMutableList().apply { set(index, updated) }
+                        },
+                        label = { Text("$extraSubLabel ${index + 2}") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isLast && subValue.isNotBlank()) {
+                        IconButton(
+                            onClick = { extraSubscriptions = extraSubscriptions + "" },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AddCircle,
+                                contentDescription = extraSubLabel,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            extraSubscriptions = extraSubscriptions.toMutableList().apply { removeAt(index) }
+                        },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = s.delete,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+
+            // Primary phone + dynamic "+" button when non-blank
             val phoneErr = when {
                 ValidationError.PHONE_REQUIRED in errors -> s.errPhoneRequired
                 ValidationError.PHONE_INVALID in errors -> s.errPhoneInvalid
                 ValidationError.PHONE_DUPLICATE in errors -> s.errPhoneDuplicate
                 else -> null
             }
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                OutlinedTextField(
-                    value = phone,
-                    onValueChange = { phone = it; errors = emptyList() },
-                    label = { Text(s.phoneNumber) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    isError = phoneErr != null,
-                    supportingText = phoneErr?.let { msg -> { Text(msg) } },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OutlinedTextField(
+                        value = phone,
+                        onValueChange = { phone = it; errors = emptyList(); extraPhoneError = null },
+                        label = { Text(s.phoneNumber) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        isError = phoneErr != null,
+                        supportingText = phoneErr?.let { msg -> { Text(msg) } },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (phone.isNotBlank() && extraPhones.isEmpty()) {
+                    IconButton(
+                        onClick = { extraPhones = extraPhones + "" }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddCircle,
+                            contentDescription = extraPhoneLabel,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                }
+            }
+
+            // Extra phones
+            extraPhones.forEachIndexed { index, phoneValue ->
+                val isLast = index == extraPhones.lastIndex
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        OutlinedTextField(
+                            value = phoneValue,
+                            onValueChange = { updated ->
+                                extraPhones = extraPhones.toMutableList().apply { set(index, updated) }
+                                extraPhoneError = null
+                            },
+                            label = { Text("$extraPhoneLabel ${index + 2}") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            isError = isLast && extraPhoneError != null,
+                            supportingText = if (isLast && extraPhoneError != null) { { Text(extraPhoneError!!) } } else null,
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (isLast && phoneValue.isNotBlank()) {
+                        IconButton(
+                            onClick = { extraPhones = extraPhones + "" },
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AddCircle,
+                                contentDescription = extraPhoneLabel,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = {
+                            extraPhones = extraPhones.toMutableList().apply { removeAt(index) }
+                            extraPhoneError = null
+                        },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = s.delete,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
             }
 
             OutlinedTextField(

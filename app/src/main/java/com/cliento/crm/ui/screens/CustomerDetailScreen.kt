@@ -170,6 +170,19 @@ fun CustomerDetailScreen(
                             softWrap = false
                         )
                     }
+                    if (loaded.extraPhones.isNotEmpty()) {
+                        loaded.extraPhones.forEach { ep ->
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                Text(
+                                    PhoneNormalizer.formatForDisplay(ep.phoneNumber),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
                     Spacer(Modifier.height(10.dp))
                     Surface(
                         shape = RoundedCornerShape(10.dp),
@@ -218,7 +231,10 @@ fun CustomerDetailScreen(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     DetailRow(s.purchaseAmount, CurrencyFormatter.format(c.purchaseAmount, currency, s.isPersian))
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    DetailRow(s.subscriptionName, c.subscriptionName.ifBlank { "—" })
+                    DetailRow(
+                        s.subscriptionName.removeSuffix(" *"),
+                        loaded.allSubscriptions.joinToString(" • ").ifBlank { "—" }
+                    )
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     DetailRow(
                         s.lastMessage,

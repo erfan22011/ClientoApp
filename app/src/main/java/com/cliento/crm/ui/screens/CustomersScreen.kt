@@ -569,8 +569,13 @@ private fun ModernCustomerCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        val phoneText = if (item.extraPhones.isNotEmpty()) {
+                            "${PhoneNormalizer.formatForDisplay(c.phoneNumber)} (+${item.extraPhones.size})"
+                        } else {
+                            PhoneNormalizer.formatForDisplay(c.phoneNumber)
+                        }
                         Text(
-                            text = PhoneNormalizer.formatForDisplay(c.phoneNumber),
+                            text = phoneText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -602,8 +607,13 @@ private fun ModernCustomerCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     if (c.subscriptionName.isNotBlank()) {
+                        val subText = if (item.extraSubscriptions.isNotEmpty()) {
+                            "${c.subscriptionName} (+${item.extraSubscriptions.size})"
+                        } else {
+                            c.subscriptionName
+                        }
                         Text(
-                            text = c.subscriptionName,
+                            text = subText,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

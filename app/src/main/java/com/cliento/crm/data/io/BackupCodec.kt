@@ -2,6 +2,8 @@ package com.cliento.crm.data.io
 
 import com.cliento.crm.data.local.CustomerEntity
 import com.cliento.crm.data.local.CustomerGroupCrossRef
+import com.cliento.crm.data.local.CustomerPhoneEntity
+import com.cliento.crm.data.local.CustomerSubscriptionEntity
 import com.cliento.crm.data.local.CustomerTagCrossRef
 import com.cliento.crm.data.local.GroupEntity
 import com.cliento.crm.data.local.OperationLogEntity
@@ -19,6 +21,8 @@ data class BackupPayload(
     val appName: String = "Cliento",
     val exportedAt: Long = System.currentTimeMillis(),
     val customers: List<CustomerEntity> = emptyList(),
+    val customerPhones: List<CustomerPhoneEntity> = emptyList(),
+    val customerSubscriptions: List<CustomerSubscriptionEntity> = emptyList(),
     val groups: List<GroupEntity> = emptyList(),
     val customerGroupRefs: List<CustomerGroupCrossRef> = emptyList(),
     val tags: List<TagEntity> = emptyList(),
@@ -137,6 +141,22 @@ object BackupCodec {
             for (ref in payload.customerTagRefs) {
                 if (ref.customerId !in customerIds || ref.tagId !in tagIds) {
                     return BackupValidationResult.Invalid("Backup contains invalid customer-tag reference.")
+                }
+            }
+            for (ep in payload.customerPhones) {
+                if (ep.customerId !in customerIds) {
+                    return BackupValidationResult.Invalid("Backup contains invalid customer extra phone reference.")
+                }
+                if (ep.normalizedPhone.isBlank() || !customerPhones.add(ep.normalizedPhone)) {
+                    return BackupValidationResult.Invalid("Backup contains invalid or duplicate extra phone: ${ep.normalizedPhone}")
+                }
+            }
+            for (es in payload.customerSubscriptions) {
+                if (es.customerId !in customerIds) {
+                    return BackupValidationResult.Invalid("Backup contains invalid customer extra subscription reference.")
+                }
+                if (es.subscriptionName.isBlank()) {
+                    return BackupValidationResult.Invalid("Backup contains empty extra subscription.")
                 }
             }
             BackupValidationResult.Valid(payload)

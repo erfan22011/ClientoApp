@@ -19,7 +19,9 @@ import com.cliento.crm.data.local.ClientoDatabase
 import com.cliento.crm.data.local.CustomerEntity
 import com.cliento.crm.data.local.CustomerFilter
 import com.cliento.crm.data.local.CustomerGroupCrossRef
+import com.cliento.crm.data.local.CustomerPhoneEntity
 import com.cliento.crm.data.local.CustomerQueryBuilder
+import com.cliento.crm.data.local.CustomerSubscriptionEntity
 import com.cliento.crm.data.local.CustomerTagCrossRef
 import com.cliento.crm.data.local.CustomerWithRelations
 import com.cliento.crm.data.local.DashboardStats
@@ -75,8 +77,11 @@ class ClientoRepository(
     suspend fun isPhoneTaken(rawPhone: String, excludeCustomerId: Long? = null): Boolean {
         val normalized = PhoneNormalizer.normalize(rawPhone)
         if (normalized.isEmpty()) return false
-        val existing = customerDao.findByNormalizedPhone(normalized) ?: return false
-        return existing.id != excludeCustomerId
+        val existingPrimary = customerDao.findByNormalizedPhone(normalized)
+        if (existingPrimary != null && existingPrimary.id != excludeCustomerId) return true
+        val existingExtra = customerDao.findExtraPhoneByNormalized(normalized)
+        if (existingExtra != null && existingExtra.customerId != excludeCustomerId) return true
+        return false
     }
 
     fun observeDashboardStats(): Flow<DashboardStats> {
@@ -114,7 +119,9 @@ class ClientoRepository(
         notes: String,
         lastMessageAt: Long?,
         groupIds: Set<Long>,
-        tagIds: Set<Long>
+        tagIds: Set<Long>,
+        extraPhones: List<String> = emptyList(),
+        extraSubscriptions: List<String> = emptyList()
     ): Result<Long> = runCatching {
         val now = System.currentTimeMillis()
         val trimmedName = fullName.trim()
@@ -123,10 +130,30 @@ class ClientoRepository(
         require(trimmedSub.isNotEmpty()) { "Subscription name is required" }
         require(PhoneNormalizer.isValid(phoneNumber)) { "Invalid phone number" }
 
-        val existingByPhone = customerDao.findByNormalizedPhone(normalizedPhone)
-        if (existingByPhone != null && existingByPhone.id != id) {
+        val cleanExtraPhones = extraPhones
+            .map { PhoneNormalizer.normalize(it) }
+            .filter { it.isNotEmpty() }
+            .distinct()
+        cleanExtraPhones.forEach { ep ->
+            if (!PhoneNormalizer.isValid(ep)) throw IllegalArgumentException("INVALID_EXTRA_PHONE")
+        }
+
+        val allNormalizedPhones = listOf(normalizedPhone) + cleanExtraPhones
+        if (allNormalizedPhones.toSet().size != allNormalizedPhones.size) {
             throw IllegalStateException("DUPLICATE_PHONE")
         }
+        for (p in allNormalizedPhones) {
+            if (isPhoneTaken(p, excludeCustomerId = id)) {
+                throw IllegalStateException("DUPLICATE_PHONE")
+            }
+        }
+
+        val primarySubNorm = DigitUtils.normalizeForSearch(trimmedSub)
+        val cleanExtraSubs = extraSubscriptions
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { DigitUtils.normalizeForSearch(it) }
+            .filter { DigitUtils.normalizeForSearch(it) != primarySubNorm }
 
         val displayTitle = trimmedName.ifEmpty { trimmedSub }
         val trimmedNotes = notes.trim()
@@ -199,6 +226,32 @@ class ClientoRepository(
             tagDao.clearTagsForCustomer(savedId)
             if (tagIds.isNotEmpty()) {
                 tagDao.addRefs(tagIds.map { CustomerTagCrossRef(savedId, it) })
+            }
+
+            customerDao.clearExtraPhonesForCustomer(savedId)
+            if (cleanExtraPhones.isNotEmpty()) {
+                customerDao.insertExtraPhones(
+                    cleanExtraPhones.map { ep ->
+                        CustomerPhoneEntity(
+                            customerId = savedId,
+                            phoneNumber = ep,
+                            normalizedPhone = ep
+                        )
+                    }
+                )
+            }
+
+            customerDao.clearExtraSubscriptionsForCustomer(savedId)
+            if (cleanExtraSubs.isNotEmpty()) {
+                customerDao.insertExtraSubscriptions(
+                    cleanExtraSubs.map { es ->
+                        CustomerSubscriptionEntity(
+                            customerId = savedId,
+                            subscriptionName = es,
+                            normalizedSubscription = DigitUtils.normalizeForSearch(es)
+                        )
+                    }
+                )
             }
 
             savedId
@@ -527,7 +580,10 @@ class ClientoRepository(
 
     suspend fun previewExcelImport(inputStream: InputStream): Result<ImportPreview> = runCatching {
         val rows = XlsxCodec.read(inputStream)
-        val existingPhones = customerDao.getAllRaw().map { it.normalizedPhone }.toSet()
+        val existingPhones = buildSet {
+            addAll(customerDao.getAllRaw().map { it.normalizedPhone })
+            addAll(customerDao.getAllExtraPhones().map { it.normalizedPhone })
+        }
         CustomerExcelMapper.parseRows(rows, existingPhones)
     }
 
@@ -595,6 +651,9 @@ class ClientoRepository(
                     continue
                 }
                 val existing = customerDao.findByNormalizedPhone(row.normalizedPhone)
+                    ?: customerDao.findExtraPhoneByNormalized(row.normalizedPhone)?.let {
+                        customerDao.getCustomerById(it.customerId)?.customer
+                    }
                 if (existing == null) {
                     skipped++
                     continue
@@ -657,8 +716,8 @@ class ClientoRepository(
             }
             listOf(
                 c.fullName,
-                c.phoneNumber,
-                c.subscriptionName,
+                item.allPhones.joinToString(" | "),
+                item.allSubscriptions.joinToString(" | "),
                 statusText,
                 c.purchaseAmount.toString(),
                 item.groups.joinToString("، ") { it.name },
@@ -693,6 +752,8 @@ class ClientoRepository(
         val payload = BackupPayload(
             exportedAt = System.currentTimeMillis(),
             customers = customerDao.getAllRaw(),
+            customerPhones = customerDao.getAllExtraPhones(),
+            customerSubscriptions = customerDao.getAllExtraSubscriptions(),
             groups = groupDao.getAllRaw(),
             customerGroupRefs = groupDao.getAllCrossRefs(),
             tags = tagDao.getAllRaw(),
@@ -723,6 +784,8 @@ class ClientoRepository(
         db.withTransaction {
             groupDao.deleteAllCrossRefs()
             tagDao.deleteAllCrossRefs()
+            customerDao.deleteAllExtraPhones()
+            customerDao.deleteAllExtraSubscriptions()
             customerDao.deleteAll()
             groupDao.deleteAll()
             tagDao.deleteAll()
@@ -730,6 +793,8 @@ class ClientoRepository(
             logDao.deleteAll()
 
             if (payload.customers.isNotEmpty()) customerDao.insertAllReplace(payload.customers)
+            if (payload.customerPhones.isNotEmpty()) customerDao.insertExtraPhonesReplace(payload.customerPhones)
+            if (payload.customerSubscriptions.isNotEmpty()) customerDao.insertExtraSubscriptionsReplace(payload.customerSubscriptions)
             if (payload.groups.isNotEmpty()) groupDao.insertAllReplace(payload.groups)
             if (payload.tags.isNotEmpty()) tagDao.insertAllReplace(payload.tags)
             if (payload.customerGroupRefs.isNotEmpty()) groupDao.addRefs(payload.customerGroupRefs)
