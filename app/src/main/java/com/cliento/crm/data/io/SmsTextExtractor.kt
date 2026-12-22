@@ -23,7 +23,7 @@ object SmsTextExtractor {
     ): List<ExtractedSmsContact> {
         if (rawText.isBlank()) return emptyList()
 
-        val latinText = DigitUtils.toLatinDigits(rawText)
+        val latinText = DigitUtils.toAsciiDigits(rawText)
         val normFilter = DigitUtils.normalizeForSearch(subscriptionFilter)
         val lines = rawText.lines()
         val results = LinkedHashMap<String, ExtractedSmsContact>()
@@ -34,7 +34,7 @@ object SmsTextExtractor {
             if (normFilter.isNotEmpty() && !DigitUtils.normalizeForSearch(line).contains(normFilter)) {
                 continue
             }
-            val latinLine = DigitUtils.toLatinDigits(line)
+            val latinLine = DigitUtils.toAsciiDigits(line)
             for (match in phoneCandidateRegex.findAll(latinLine)) {
                 val candidate = match.value.trim()
                 val normalized = PhoneNormalizer.normalize(candidate)
