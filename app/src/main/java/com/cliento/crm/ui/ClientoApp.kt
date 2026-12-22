@@ -79,7 +79,6 @@ import com.cliento.crm.ui.screens.GroupsScreen
 import com.cliento.crm.ui.screens.LockScreen
 import com.cliento.crm.ui.screens.OperationHistoryScreen
 import com.cliento.crm.ui.screens.SettingsScreen
-import com.cliento.crm.ui.screens.SmsInboxSearchDialog
 import com.cliento.crm.ui.screens.SmsScreen
 import com.cliento.crm.ui.theme.ClientoTheme
 import android.net.Uri
@@ -110,8 +109,6 @@ fun ClientoAppRoot(
     isLocked: Boolean = false,
     lockError: String? = null,
     onUnlockClick: () -> Unit = {},
-    sharedSmsText: String? = null,
-    onSharedTextConsumed: () -> Unit = {},
     onToggleAppLock: (Boolean) -> Unit = {}
 ) {
     val prefs by viewModel.preferences.collectAsState()
@@ -131,8 +128,6 @@ fun ClientoAppRoot(
             } else {
                 ClientoMainScaffold(
                     viewModel = viewModel,
-                    sharedSmsText = sharedSmsText,
-                    onSharedTextConsumed = onSharedTextConsumed,
                     onToggleAppLock = onToggleAppLock
                 )
             }
@@ -143,8 +138,6 @@ fun ClientoAppRoot(
 @Composable
 private fun ClientoMainScaffold(
     viewModel: MainViewModel,
-    sharedSmsText: String?,
-    onSharedTextConsumed: () -> Unit,
     onToggleAppLock: (Boolean) -> Unit
 ) {
     val s = LocalStrings.current
@@ -172,16 +165,6 @@ private fun ClientoMainScaffold(
 
     var smsInitialTab by rememberSaveable { mutableIntStateOf(0) }
     var pendingExportSelected by rememberSaveable { mutableStateOf(false) }
-    var showSmsInboxSearch by rememberSaveable { mutableStateOf(false) }
-    var pendingSharedSmsText by rememberSaveable { mutableStateOf("") }
-
-    LaunchedEffect(sharedSmsText) {
-        if (!sharedSmsText.isNullOrBlank()) {
-            pendingSharedSmsText = sharedSmsText
-            showSmsInboxSearch = true
-            onSharedTextConsumed()
-        }
-    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
@@ -269,7 +252,6 @@ private fun ClientoMainScaffold(
                         recentLogs = recentLogs,
                         currency = prefs.currency,
                         onAddCustomer = { navController.navigate(Routes.customerNewRoute()) },
-                        onFindFromSms = { showSmsInboxSearch = true },
                         onImportExcel = {
                             importExcelLauncher.launch(
                                 arrayOf(
@@ -328,7 +310,6 @@ private fun ClientoMainScaffold(
                         onToggleSelect = viewModel::toggleSelection,
                         onClearSelection = viewModel::clearSelection,
                         onAddCustomer = { navController.navigate(Routes.customerNewRoute()) },
-                        onFindFromSms = { showSmsInboxSearch = true },
                         onOpenDetail = { id -> navController.navigate("customer/detail/$id") },
                         onEditCustomer = { id -> navController.navigate("customer/edit/$id") },
                         onQuickSms = { item ->
@@ -539,21 +520,6 @@ private fun ClientoMainScaffold(
                 }
             }
         }
-    }
-
-    if (showSmsInboxSearch) {
-        SmsInboxSearchDialog(
-            initialSharedText = pendingSharedSmsText,
-            onDismiss = {
-                showSmsInboxSearch = false
-                pendingSharedSmsText = ""
-            },
-            onSelectMatch = { phone, sub ->
-                showSmsInboxSearch = false
-                pendingSharedSmsText = ""
-                navController.navigate(Routes.customerNewRoute(phone = phone, sub = sub))
-            }
-        )
     }
 
     // Excel Import Preview Dialog

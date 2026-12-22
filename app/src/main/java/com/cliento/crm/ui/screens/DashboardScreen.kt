@@ -25,7 +25,6 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Schedule
@@ -67,7 +66,6 @@ fun DashboardScreen(
     recentLogs: List<OperationLogEntity>,
     currency: CurrencyUnit,
     onAddCustomer: () -> Unit,
-    onFindFromSms: () -> Unit,
     onImportExcel: () -> Unit,
     onExportExcel: () -> Unit,
     onOpenSms: () -> Unit,
@@ -247,13 +245,7 @@ fun DashboardScreen(
         item {
             Text(s.quickActions, style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                QuickActionChip(s.addCustomer, Icons.Rounded.Add, Modifier.weight(1f), onAddCustomer)
-                QuickActionChip(s.smsInboxQuickAction, Icons.Rounded.ManageSearch, Modifier.weight(1f), onFindFromSms)
-            }
+            QuickActionChip(s.addCustomer, Icons.Rounded.Add, Modifier.fillMaxWidth(), onAddCustomer)
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),

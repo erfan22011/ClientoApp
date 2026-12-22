@@ -59,6 +59,14 @@ class MainViewModel(
     private val _preferencesLoaded = MutableStateFlow(false)
     val preferencesLoaded: StateFlow<Boolean> = _preferencesLoaded.asStateFlow()
 
+    // Persists across Home button / app switching / rotation until the app process is closed.
+    private val _isSessionUnlocked = MutableStateFlow(false)
+    val isSessionUnlocked: StateFlow<Boolean> = _isSessionUnlocked.asStateFlow()
+
+    fun markSessionUnlocked() {
+        _isSessionUnlocked.value = true
+    }
+
     val preferences: StateFlow<UserPreferences> = prefsRepository.preferences.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
@@ -113,7 +121,7 @@ class MainViewModel(
     val customerFilter: StateFlow<CustomerFilter> = _customerFilter.asStateFlow()
 
     val pagedCustomers: Flow<PagingData<CustomerWithRelations>> = _customerFilter
-        .debounce(180)
+        .debounce(100)
         .flatMapLatest { filter -> repository.pagedCustomers(filter) }
         .cachedIn(viewModelScope)
 

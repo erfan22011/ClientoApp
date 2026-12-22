@@ -10,7 +10,7 @@ import androidx.fragment.app.FragmentActivity
 object AppLockManager {
 
     private const val AUTHENTICATORS_R =
-        BiometricManager.Authenticators.BIOMETRIC_STRONG or
+        BiometricManager.Authenticators.BIOMETRIC_WEAK or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
     fun canAuthenticate(context: Context): Boolean {

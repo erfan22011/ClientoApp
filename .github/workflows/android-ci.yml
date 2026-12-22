@@ -44,27 +44,27 @@ jobs:
             echo "::warning::CLIENTO_KEYSTORE_BASE64 is not set; release APK will use debug signing fallback."
           fi
 
-      - name: Run Unit Tests (Standard Play-Protect-Safe Edition)
-        run: gradle testStandardDebugUnitTest --stacktrace
+      - name: Run Unit Tests
+        run: gradle testDebugUnitTest --stacktrace
 
       - name: Run Android Lint (Static Analysis)
-        run: gradle lintStandardDebug --stacktrace
+        run: gradle lintDebug --stacktrace
 
       - name: Build Debug APK
-        run: gradle assembleStandardDebug --stacktrace
+        run: gradle assembleDebug --stacktrace
 
       - name: Build Release APK
         env:
           CLIENTO_KEYSTORE_PASSWORD: ${{ secrets.CLIENTO_KEYSTORE_PASSWORD }}
           CLIENTO_KEY_ALIAS: ${{ secrets.CLIENTO_KEY_ALIAS }}
           CLIENTO_KEY_PASSWORD: ${{ secrets.CLIENTO_KEY_PASSWORD }}
-        run: gradle assembleStandardRelease --stacktrace
+        run: gradle assembleRelease --stacktrace
 
       - name: Prepare Universal APK filenames
         run: |
           mkdir -p dist
-          STD_RELEASE=$(find app/build/outputs/apk/standard/release -name "*.apk" | head -n 1)
-          STD_DEBUG=$(find app/build/outputs/apk/standard/debug -name "*.apk" | head -n 1)
+          STD_RELEASE=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          STD_DEBUG=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
           test -n "$STD_RELEASE" && cp "$STD_RELEASE" "dist/Cliento-universal-release.apk"
           test -n "$STD_DEBUG" && cp "$STD_DEBUG" "dist/Cliento-universal-debug.apk"
           ls -lh dist/
@@ -106,10 +106,10 @@ jobs:
             - **`Cliento-universal-debug.apk`**: نسخه دیباگ جهت تست.
 
             ### تغییرات مهم این نسخه
-            - رفع کامل خطای ورود اکسل روی اندروید (`This parser does not support specification "Unknown" version "0.0"`).
-            - پشتیبانی از ورود هم فایل **`.xlsx`** و هم فایل **`.csv`** (با پشتیبانی UTF-8 BOM).
-            - حفظ تمام قابلیت‌های نسخه 1.3.0 (چندشماره‌ای، چنداشتراکی، دکمه `+` پویا، وضعیت پیش‌فرض خریداری شده، شماره‌ها و مبالغ انگلیسی LTR).
-            - انتشار فقط نسخه عادی یونیورسال بدون مجوز `READ_SMS`.
+            - رفع مشکل قفل برنامه: قفل با دکمه Home فعال نمی‌شود و تا زمان بستن کامل برنامه باز می‌ماند؛ همچنین مشکل دکمه «باز کردن قفل» برطرف شد و تشخیص چهره/اثر انگشت/پین روی گوشی‌های شیائومی و اندروید ۱۱+ بهبود یافت.
+            - بهبود جست‌وجوی مشتریان: هنگام جست‌وجوی اشتراک ناموجود، خطای واضح نمایش داده می‌شود و هیچ اشتراک نامرتبطی نشان داده نمی‌شود.
+            - حذف کامل گزینه «استخراج از پیامک» و فیلتر `ACTION_SEND`.
+            - نسخه عادی یونیورسال بدون مجوز `READ_SMS` (سازگار ۱۰۰٪ با Google Play Protect).
           files: |
             dist/Cliento-universal-release.apk
             dist/Cliento-universal-debug.apk

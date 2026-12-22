@@ -14,8 +14,8 @@ android {
         applicationId = "com.cliento.crm"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "1.3.1"
+        versionCode = 7
+        versionName = "1.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -23,19 +23,6 @@ android {
         }
 
         resourceConfigurations += listOf("fa", "en")
-    }
-
-    flavorDimensions += "edition"
-    productFlavors {
-        create("standard") {
-            dimension = "edition"
-            isDefault = true
-            buildConfigField("boolean", "SMS_SCANNER_ENABLED", "false")
-        }
-        create("sms") {
-            dimension = "edition"
-            buildConfigField("boolean", "SMS_SCANNER_ENABLED", "true")
-        }
     }
 
     val keystorePath = System.getenv("CLIENTO_KEYSTORE_PATH")

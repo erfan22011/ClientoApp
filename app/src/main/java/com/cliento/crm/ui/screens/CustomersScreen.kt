@@ -35,9 +35,9 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Label
-import androidx.compose.material.icons.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Sort
 import androidx.compose.material.icons.rounded.ViewAgenda
@@ -48,6 +48,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -81,6 +82,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.paging.LoadState
 import androidx.paging.compose.LazyPagingItems
 import androidx.paging.compose.itemKey
 import com.cliento.crm.core.util.CurrencyFormatter
@@ -116,7 +118,6 @@ fun CustomersScreen(
     onToggleSelect: (Long) -> Unit,
     onClearSelection: () -> Unit,
     onAddCustomer: () -> Unit,
-    onFindFromSms: () -> Unit,
     onOpenDetail: (Long) -> Unit,
     onEditCustomer: (Long) -> Unit,
     onQuickSms: (CustomerWithRelations) -> Unit,
@@ -292,12 +293,6 @@ fun CustomersScreen(
                             )
                             FilterChip(
                                 selected = false,
-                                onClick = onFindFromSms,
-                                label = { Text(s.smsInboxQuickAction) },
-                                leadingIcon = { Icon(Icons.Rounded.ManageSearch, null, modifier = Modifier.size(18.dp)) }
-                            )
-                            FilterChip(
-                                selected = false,
                                 onClick = onToggleViewMode,
                                 label = { Text(if (viewMode == CustomerViewMode.MODERN_CARDS) s.viewCompact else s.viewCards) },
                                 leadingIcon = {
@@ -321,7 +316,17 @@ fun CustomersScreen(
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
             // Paged list
-            if (pagedItems.itemCount == 0) {
+            val isRefreshing = pagedItems.loadState.refresh is LoadState.Loading
+            if (isRefreshing && filter.query.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
+                }
+            } else if (pagedItems.itemCount == 0 && !isRefreshing) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -329,20 +334,50 @@ fun CustomersScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            modifier = Modifier.size(56.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(s.noCustomersFound, style = MaterialTheme.typography.titleMedium)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            s.noCustomersHint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        if (filter.query.isNotBlank()) {
+                            Icon(
+                                imageVector = Icons.Rounded.SearchOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(56.dp),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = if (s.isPersian) "مشتری یا اشتراکی یافت نشد" else "No matching customer or subscription",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = if (s.isPersian) {
+                                    "هیچ نتیجه‌ای برای «${filter.query.trim()}» در لیست وجود ندارد."
+                                } else {
+                                    "No customer or subscription matches \"${filter.query.trim()}\"."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            OutlinedButton(onClick = { onSearchChange("") }) {
+                                Text(s.clear)
+                            }
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                modifier = Modifier.size(56.dp),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Text(s.noCustomersFound, style = MaterialTheme.typography.titleMedium)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                s.noCustomersHint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             } else {

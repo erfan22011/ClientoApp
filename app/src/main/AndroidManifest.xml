@@ -5,7 +5,6 @@
       Cliento is 100% offline and Play Protect safe.
       Intentionally NO INTERNET, NO ACCESS_NETWORK_STATE, NO SEND_SMS,
       NO READ_SMS, NO WRITE_SMS, NO READ_CONTACTS, and NO broad storage permissions.
-      - SMS text extraction uses user-initiated Share (ACTION_SEND text/plain) or Paste.
       - SMS sending uses Android's native SMS composer via ACTION_SENDTO (smsto:).
       - Import/Export/Backup uses Android Storage Access Framework (SAF).
     -->
@@ -38,11 +37,6 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.SEND" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 
