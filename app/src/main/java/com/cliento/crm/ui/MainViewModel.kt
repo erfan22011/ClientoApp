@@ -13,11 +13,13 @@ import com.cliento.crm.data.io.BackupPayload
 import com.cliento.crm.data.io.BackupValidationResult
 import com.cliento.crm.data.io.DuplicateImportStrategy
 import com.cliento.crm.data.io.ImportPreview
+import com.cliento.crm.data.local.BankCardEntity
 import com.cliento.crm.data.local.CustomerFilter
 import com.cliento.crm.data.local.CustomerWithRelations
 import com.cliento.crm.data.local.DashboardStats
 import com.cliento.crm.data.local.GroupEntity
 import com.cliento.crm.data.local.GroupWithCount
+import com.cliento.crm.data.local.InvoiceEntity
 import com.cliento.crm.data.local.OperationLogEntity
 import com.cliento.crm.data.local.OperationType
 import com.cliento.crm.data.local.PurchaseStatus
@@ -112,6 +114,18 @@ class MainViewModel(
     )
 
     val debtCustomers: StateFlow<List<CustomerWithRelations>> = repository.observeDebtCustomers().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val bankCards: StateFlow<List<BankCardEntity>> = repository.observeBankCards().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val invoices: StateFlow<List<InvoiceEntity>> = repository.observeInvoices().stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = emptyList()
@@ -214,6 +228,36 @@ class MainViewModel(
 
     fun clearCustomerDebt(id: Long) = viewModelScope.launch {
         repository.clearCustomerDebt(id)
+    }
+
+    // ---- Bank Cards & Invoices ----
+
+    fun saveBankCard(
+        id: Long? = null,
+        cardNumber: String,
+        holderName: String,
+        bankName: String,
+        isDefault: Boolean,
+        onResult: (Result<Long>) -> Unit
+    ) = viewModelScope.launch {
+        onResult(repository.saveBankCard(id, cardNumber, holderName, bankName, isDefault))
+    }
+
+    fun setDefaultBankCard(cardId: Long) = viewModelScope.launch {
+        repository.setDefaultBankCard(cardId)
+    }
+
+    fun deleteBankCard(card: BankCardEntity) = viewModelScope.launch {
+        repository.deleteBankCard(card)
+    }
+
+    fun saveInvoice(invoice: InvoiceEntity, onSaved: (Long) -> Unit = {}) = viewModelScope.launch {
+        val id = repository.saveInvoice(invoice)
+        onSaved(id)
+    }
+
+    fun deleteInvoice(invoice: InvoiceEntity) = viewModelScope.launch {
+        repository.deleteInvoice(invoice)
     }
 
     // ---- Multi-select ----
@@ -528,21 +572,18 @@ class MainViewModel(
 
     companion object {
         private const val MAX_BACKUP_BYTES = 25 * 1024 * 1024 // 25 MB safe limit
-        fun openSmsComposer(context: Context, phoneRaw: String, body: String, simSlot: Int = -1): Boolean {
+        fun openSmsComposer(context: Context, phoneRaw: String, body: String, simSlot: Int = 2): Boolean {
             val phone = PhoneNormalizer.forSmsUri(phoneRaw)
             val intent = Intent(Intent.ACTION_SENDTO).apply {
                 data = Uri.parse("smsto:$phone")
                 putExtra("sms_body", body)
+                // Only attach non-forcing OEM slot extras when the user explicitly selects SIM 1 or SIM 2.
+                // When simSlot == 2 (System Default / Keep Thread SIM), pass ZERO slot extras so Google Messages
+                // strictly keeps the SIM already used in that conversation or the user's Android default SMS SIM.
                 if (simSlot == 0 || simSlot == 1) {
-                    // OEM-compatible 0-based slot index + 1-based simnum (never pass invalid subscription=0 subId).
-                    putExtra("com.android.phone.force.slot", true)
                     putExtra("sim_slot", simSlot)
                     putExtra("com.android.phone.extra.slot", simSlot)
                     putExtra("android.telephony.extra.SLOT_INDEX", simSlot)
-                    putExtra("slot_id", simSlot)
-                    putExtra("simSlot", simSlot)
-                    putExtra("slot", simSlot)
-                    putExtra("simId", simSlot)
                     putExtra("simnum", simSlot + 1)
                 }
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

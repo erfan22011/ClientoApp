@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.People
+import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Subscriptions
@@ -81,7 +82,8 @@ fun DashboardScreen(
     onOpenHistory: () -> Unit,
     onFilterPurchased: () -> Unit,
     onFilterNotPurchased: () -> Unit,
-    onOpenDebts: () -> Unit
+    onOpenDebts: () -> Unit,
+    onOpenInvoices: () -> Unit
 ) {
     val s = LocalStrings.current
     val conversion = if (stats.totalCustomers > 0) {
@@ -329,11 +331,17 @@ fun DashboardScreen(
                     }
                 }
 
-                // Secondary Row: Import / Export / SMS
+                // Secondary Row: Import / Export / SMS / Invoice
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    CompactQuickTile(
+                        label = if (s.isPersian) "ساخت فاکتور" else "Invoice",
+                        icon = Icons.Rounded.ReceiptLong,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenInvoices
+                    )
                     CompactQuickTile(
                         label = if (s.isPersian) "ورود اکسل" else "Import",
                         icon = Icons.Rounded.Upload,

@@ -1,11 +1,13 @@
 package com.cliento.crm.data.io
 
+import com.cliento.crm.data.local.BankCardEntity
 import com.cliento.crm.data.local.CustomerEntity
 import com.cliento.crm.data.local.CustomerGroupCrossRef
 import com.cliento.crm.data.local.CustomerPhoneEntity
 import com.cliento.crm.data.local.CustomerSubscriptionEntity
 import com.cliento.crm.data.local.CustomerTagCrossRef
 import com.cliento.crm.data.local.GroupEntity
+import com.cliento.crm.data.local.InvoiceEntity
 import com.cliento.crm.data.local.OperationLogEntity
 import com.cliento.crm.data.local.SmsTemplateEntity
 import com.cliento.crm.data.local.TagEntity
@@ -29,7 +31,9 @@ data class BackupPayload(
     val customerTagRefs: List<CustomerTagCrossRef> = emptyList(),
     val smsTemplates: List<SmsTemplateEntity> = emptyList(),
     val operationLogs: List<OperationLogEntity> = emptyList(),
-    val preferences: UserPreferences = UserPreferences()
+    val preferences: UserPreferences = UserPreferences(),
+    val bankCards: List<BankCardEntity> = emptyList(),
+    val invoices: List<InvoiceEntity> = emptyList()
 ) {
     companion object {
         const val CURRENT_FORMAT_VERSION = 1

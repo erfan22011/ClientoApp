@@ -278,3 +278,50 @@ data class OperationLogEntity(
     @ColumnInfo(name = "timestamp")
     val timestamp: Long = System.currentTimeMillis()
 )
+
+@Serializable
+@Entity(tableName = "bank_cards")
+data class BankCardEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    @ColumnInfo(name = "card_number")
+    val cardNumber: String,
+    @ColumnInfo(name = "holder_name")
+    val holderName: String = "",
+    @ColumnInfo(name = "bank_name")
+    val bankName: String = "",
+    @ColumnInfo(name = "is_default")
+    val isDefault: Boolean = false,
+    @ColumnInfo(name = "created_at")
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Serializable
+@Entity(
+    tableName = "invoices",
+    indices = [Index(value = ["created_at"])]
+)
+data class InvoiceEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0,
+    @ColumnInfo(name = "invoice_number")
+    val invoiceNumber: String,
+    @ColumnInfo(name = "customer_name")
+    val customerName: String,
+    @ColumnInfo(name = "description")
+    val description: String = "",
+    @ColumnInfo(name = "amount")
+    val amount: Long = 0L,
+    @ColumnInfo(name = "currency_label")
+    val currencyLabel: String = "تومان",
+    @ColumnInfo(name = "card_number")
+    val cardNumber: String,
+    @ColumnInfo(name = "card_holder")
+    val cardHolder: String = "",
+    @ColumnInfo(name = "bank_name")
+    val bankName: String = "",
+    @ColumnInfo(name = "theme_index")
+    val themeIndex: Int = 0,
+    @ColumnInfo(name = "created_at")
+    val createdAt: Long = System.currentTimeMillis()
+)

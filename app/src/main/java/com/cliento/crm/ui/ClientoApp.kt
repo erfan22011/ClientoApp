@@ -77,6 +77,7 @@ import com.cliento.crm.ui.screens.CustomersScreen
 import com.cliento.crm.ui.screens.DashboardScreen
 import com.cliento.crm.ui.screens.DebtsScreen
 import com.cliento.crm.ui.screens.GroupsScreen
+import com.cliento.crm.ui.screens.InvoicesScreen
 import com.cliento.crm.ui.screens.LockScreen
 import com.cliento.crm.ui.screens.OperationHistoryScreen
 import com.cliento.crm.ui.screens.SettingsScreen
@@ -92,6 +93,7 @@ private object Routes {
     const val SETTINGS = "settings"
     const val HISTORY = "history"
     const val DEBTS = "debts"
+    const val INVOICES = "invoices"
     const val CUSTOMER_NEW = "customer/new?phone={phone}&sub={sub}"
     const val CUSTOMER_EDIT = "customer/edit/{id}"
     const val CUSTOMER_DETAIL = "customer/detail/{id}"
@@ -172,6 +174,8 @@ private fun ClientoMainScaffold(
     val pendingRestore by viewModel.pendingRestorePayload.collectAsState()
     val activeCustomers by viewModel.activeCustomers.collectAsState()
     val debtCustomers by viewModel.debtCustomers.collectAsState()
+    val bankCards by viewModel.bankCards.collectAsState()
+    val invoices by viewModel.invoices.collectAsState()
 
     var smsInitialTab by rememberSaveable { mutableIntStateOf(0) }
     var pendingExportSelected by rememberSaveable { mutableStateOf(false) }
@@ -311,7 +315,26 @@ private fun ClientoMainScaffold(
                         },
                         onOpenDebts = {
                             navController.navigate(Routes.DEBTS)
+                        },
+                        onOpenInvoices = {
+                            navController.navigate(Routes.INVOICES)
                         }
+                    )
+                }
+
+                composable(Routes.INVOICES) {
+                    InvoicesScreen(
+                        invoices = invoices,
+                        bankCards = bankCards,
+                        activeCustomers = activeCustomers,
+                        currency = prefs.currency,
+                        onBack = { navController.popBackStack() },
+                        onSaveCard = viewModel::saveBankCard,
+                        onSetDefaultCard = viewModel::setDefaultBankCard,
+                        onDeleteCard = viewModel::deleteBankCard,
+                        onSaveInvoice = viewModel::saveInvoice,
+                        onDeleteInvoice = viewModel::deleteInvoice,
+                        onNotify = viewModel::emitMessage
                     )
                 }
 
@@ -684,7 +707,7 @@ private fun ClientoMainScaffold(
 
     // One-time SIM Selection Dialog for SMS
     pendingSmsRequest?.let { req ->
-        var chosenSlot by remember { mutableIntStateOf(0) }
+        var chosenSlot by remember { mutableIntStateOf(2) }
         AlertDialog(
             onDismissRequest = { pendingSmsRequest = null },
             title = {
@@ -697,17 +720,17 @@ private fun ClientoMainScaffold(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = if (s.isPersian) {
-                            "برای جلوگیری از ارسال با شماره اشتباه، یک‌بار سیم‌کارت ارسال پیامک را انتخاب کنید. بعداً از بخش تنظیمات قابل تغییر است."
+                            "برای جلوگیری از تغییر خودکار سیم‌کارت در Google Messages، گزینه «حفظ سیم قبلی / پیش‌فرض» پیشنهاد می‌شود. بعداً از تنظیمات قابل تغییر است."
                         } else {
-                            "Choose your default SIM card for sending SMS. You can change this anytime in Settings."
+                            "To avoid unexpected SIM switching in Google Messages, 'Keep Thread / Default' is recommended. Changeable anytime in Settings."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     listOf(
+                        2 to (if (s.isPersian) "حفظ سیم قبلی / پیش‌فرض گوشی (پیشنهادی)" else "Keep Thread / Default (Recommended)"),
                         0 to (if (s.isPersian) "سیم‌کارت 1" else "SIM 1"),
-                        1 to (if (s.isPersian) "سیم‌کارت 2" else "SIM 2"),
-                        2 to (if (s.isPersian) "پیش‌فرض گوشی" else "System Default")
+                        1 to (if (s.isPersian) "سیم‌کارت 2" else "SIM 2")
                     ).forEach { (slot, label) ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),

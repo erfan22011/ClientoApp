@@ -1,5 +1,7 @@
 package com.cliento.crm.ui.screens
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -26,6 +28,7 @@ import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.SimCard
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -33,6 +36,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.cliento.crm.data.preferences.AppLanguage
 import com.cliento.crm.data.preferences.CurrencyUnit
@@ -65,6 +70,7 @@ fun SettingsScreen(
     onOpenHistory: () -> Unit
 ) {
     val s = LocalStrings.current
+    val context = LocalContext.current
 
     LazyColumn(
         modifier = Modifier
@@ -158,6 +164,11 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         FilterChip(
+                            selected = prefs.preferredSimSlot == 2,
+                            onClick = { onSetPreferredSimSlot(2) },
+                            label = { Text(if (s.isPersian) "حفظ سیم قبلی / پیش‌فرض (پیشنهادی)" else "Keep Thread / Default (Recommended)") }
+                        )
+                        FilterChip(
                             selected = prefs.preferredSimSlot == 0,
                             onClick = { onSetPreferredSimSlot(0) },
                             label = { Text(if (s.isPersian) "سیم‌کارت 1" else "SIM 1") }
@@ -168,11 +179,6 @@ fun SettingsScreen(
                             label = { Text(if (s.isPersian) "سیم‌کارت 2" else "SIM 2") }
                         )
                         FilterChip(
-                            selected = prefs.preferredSimSlot == 2,
-                            onClick = { onSetPreferredSimSlot(2) },
-                            label = { Text(if (s.isPersian) "پیش‌فرض گوشی" else "System Default") }
-                        )
-                        FilterChip(
                             selected = prefs.preferredSimSlot == -1,
                             onClick = { onSetPreferredSimSlot(-1) },
                             label = { Text(if (s.isPersian) "پرسش در ارسال" else "Ask Before Send") }
@@ -180,13 +186,32 @@ fun SettingsScreen(
                     }
                     Text(
                         text = if (s.isPersian) {
-                            "برای جلوگیری از ارسال با شماره اشتباه. ممکن است در برخی گوشی‌ها برنامه پیامک پیش‌فرض انتخاب سیم را از خود بگیرد."
+                            "در برنامه Google Messages، تغییر سیم‌کارت از طریق برنامه دیگر نادیده گرفته می‌شود. با گزینه «حفظ سیم قبلی / پیش‌فرض»، هیچ دستوری برای تغییر سیم ارسال نمی‌شود تا دقیقاً از همان سیم‌کارت چت یا پیش‌فرض گوشی استفاده شود."
                         } else {
-                            "Helps avoid sending from the wrong number. Some OEM SMS apps may override the selected SIM slot."
+                            "Google Messages ignores third-party SIM extras. 'Keep Thread / Default' sends zero slot extras so it keeps the exact SIM already used in that chat or your system default SMS SIM."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    OutlinedButton(
+                        onClick = {
+                            val intent = Intent(Settings.ACTION_WIRELESS_SETTINGS).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            runCatching { context.startActivity(intent) }.onFailure {
+                                runCatching {
+                                    context.startActivity(
+                                        Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    )
+                                }
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Icon(Icons.Rounded.SimCard, null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (s.isPersian) "باز کردن تنظیمات سیم‌کارت گوشی" else "Open Phone SIM Settings")
+                    }
                 }
             }
         }

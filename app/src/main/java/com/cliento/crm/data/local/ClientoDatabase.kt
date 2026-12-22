@@ -18,9 +18,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TagEntity::class,
         CustomerTagCrossRef::class,
         SmsTemplateEntity::class,
-        OperationLogEntity::class
+        OperationLogEntity::class,
+        BankCardEntity::class,
+        InvoiceEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -30,6 +32,8 @@ abstract class ClientoDatabase : RoomDatabase() {
     abstract fun tagDao(): TagDao
     abstract fun smsTemplateDao(): SmsTemplateDao
     abstract fun operationLogDao(): OperationLogDao
+    abstract fun bankCardDao(): BankCardDao
+    abstract fun invoiceDao(): InvoiceDao
 
     companion object {
         const val DATABASE_NAME = "cliento.db"
@@ -81,6 +85,41 @@ abstract class ClientoDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `bank_cards` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `card_number` TEXT NOT NULL,
+                        `holder_name` TEXT NOT NULL DEFAULT '',
+                        `bank_name` TEXT NOT NULL DEFAULT '',
+                        `is_default` INTEGER NOT NULL DEFAULT 0,
+                        `created_at` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `invoices` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `invoice_number` TEXT NOT NULL,
+                        `customer_name` TEXT NOT NULL,
+                        `description` TEXT NOT NULL DEFAULT '',
+                        `amount` INTEGER NOT NULL DEFAULT 0,
+                        `currency_label` TEXT NOT NULL DEFAULT 'تومان',
+                        `card_number` TEXT NOT NULL,
+                        `card_holder` TEXT NOT NULL DEFAULT '',
+                        `bank_name` TEXT NOT NULL DEFAULT '',
+                        `theme_index` INTEGER NOT NULL DEFAULT 0,
+                        `created_at` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_invoices_created_at` ON `invoices` (`created_at`)")
+            }
+        }
+
         @Volatile
         private var instance: ClientoDatabase? = null
 
@@ -91,7 +130,7 @@ abstract class ClientoDatabase : RoomDatabase() {
                     ClientoDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     // Never use fallbackToDestructiveMigration() to protect user data.
                     .build()
                     .also { instance = it }

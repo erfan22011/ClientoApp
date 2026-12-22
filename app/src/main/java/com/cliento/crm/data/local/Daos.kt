@@ -372,3 +372,54 @@ interface OperationLogDao {
     @Query("DELETE FROM operation_logs")
     suspend fun deleteAll()
 }
+
+@Dao
+interface BankCardDao {
+    @Query("SELECT * FROM bank_cards ORDER BY is_default DESC, created_at DESC")
+    fun observeAll(): Flow<List<BankCardEntity>>
+
+    @Query("SELECT * FROM bank_cards ORDER BY id ASC")
+    suspend fun getAllRaw(): List<BankCardEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(card: BankCardEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllReplace(cards: List<BankCardEntity>)
+
+    @Update
+    suspend fun update(card: BankCardEntity)
+
+    @Delete
+    suspend fun delete(card: BankCardEntity)
+
+    @Query("UPDATE bank_cards SET is_default = 0")
+    suspend fun clearDefaults()
+
+    @Query("UPDATE bank_cards SET is_default = 1 WHERE id = :id")
+    suspend fun markDefault(id: Long)
+
+    @Query("DELETE FROM bank_cards")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface InvoiceDao {
+    @Query("SELECT * FROM invoices ORDER BY created_at DESC, id DESC")
+    fun observeAll(): Flow<List<InvoiceEntity>>
+
+    @Query("SELECT * FROM invoices ORDER BY id ASC")
+    suspend fun getAllRaw(): List<InvoiceEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(invoice: InvoiceEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAllReplace(invoices: List<InvoiceEntity>)
+
+    @Delete
+    suspend fun delete(invoice: InvoiceEntity)
+
+    @Query("DELETE FROM invoices")
+    suspend fun deleteAll()
+}

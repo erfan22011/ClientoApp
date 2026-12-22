@@ -15,6 +15,7 @@ import com.cliento.crm.data.io.DuplicateImportStrategy
 import com.cliento.crm.data.io.ImportPreview
 import com.cliento.crm.data.io.ImportSummary
 import com.cliento.crm.data.io.XlsxCodec
+import com.cliento.crm.data.local.BankCardEntity
 import com.cliento.crm.data.local.ClientoDatabase
 import com.cliento.crm.data.local.CustomerEntity
 import com.cliento.crm.data.local.CustomerFilter
@@ -27,6 +28,7 @@ import com.cliento.crm.data.local.CustomerWithRelations
 import com.cliento.crm.data.local.DashboardStats
 import com.cliento.crm.data.local.GroupEntity
 import com.cliento.crm.data.local.GroupWithCount
+import com.cliento.crm.data.local.InvoiceEntity
 import com.cliento.crm.data.local.OperationLogEntity
 import com.cliento.crm.data.local.OperationType
 import com.cliento.crm.data.local.PurchaseStatus
@@ -48,6 +50,8 @@ class ClientoRepository(
     private val tagDao = db.tagDao()
     private val templateDao = db.smsTemplateDao()
     private val logDao = db.operationLogDao()
+    private val bankCardDao = db.bankCardDao()
+    private val invoiceDao = db.invoiceDao()
 
     fun pagedCustomers(filter: CustomerFilter): Flow<PagingData<CustomerWithRelations>> {
         val query = CustomerQueryBuilder.build(filter)
@@ -893,6 +897,83 @@ class ClientoRepository(
         customers.size
     }
 
+    // ---- Bank Cards & Invoices ----
+
+    fun observeBankCards(): Flow<List<BankCardEntity>> = bankCardDao.observeAll()
+
+    suspend fun saveBankCard(
+        id: Long? = null,
+        cardNumber: String,
+        holderName: String,
+        bankName: String,
+        isDefault: Boolean
+    ): Result<Long> = runCatching {
+        val cleanDigits = DigitUtils.toAsciiDigits(cardNumber).filter { it.isDigit() }
+        require(cleanDigits.length in 12..19) { "INVALID_CARD_NUMBER" }
+        db.withTransaction {
+            val shouldBeDefault = isDefault || bankCardDao.getAllRaw().isEmpty()
+            if (shouldBeDefault) bankCardDao.clearDefaults()
+            if (id == null || id == 0L) {
+                bankCardDao.insert(
+                    BankCardEntity(
+                        cardNumber = cleanDigits,
+                        holderName = holderName.trim(),
+                        bankName = bankName.trim(),
+                        isDefault = shouldBeDefault,
+                        createdAt = System.currentTimeMillis()
+                    )
+                )
+            } else {
+                bankCardDao.update(
+                    BankCardEntity(
+                        id = id,
+                        cardNumber = cleanDigits,
+                        holderName = holderName.trim(),
+                        bankName = bankName.trim(),
+                        isDefault = shouldBeDefault
+                    )
+                )
+                id
+            }
+        }
+    }
+
+    suspend fun setDefaultBankCard(cardId: Long) {
+        db.withTransaction {
+            bankCardDao.clearDefaults()
+            bankCardDao.markDefault(cardId)
+        }
+    }
+
+    suspend fun deleteBankCard(card: BankCardEntity) {
+        db.withTransaction {
+            bankCardDao.delete(card)
+        }
+    }
+
+    fun observeInvoices(): Flow<List<InvoiceEntity>> = invoiceDao.observeAll()
+
+    suspend fun saveInvoice(invoice: InvoiceEntity): Long {
+        return db.withTransaction {
+            val newId = invoiceDao.insert(invoice)
+            logDao.insert(
+                OperationLogEntity(
+                    type = OperationType.CUSTOMER_UPDATED,
+                    title = invoice.invoiceNumber,
+                    details = "Invoice created for ${invoice.customerName} (${invoice.amount})",
+                    entityType = "invoice",
+                    entityId = newId,
+                    timestamp = System.currentTimeMillis()
+                )
+            )
+            newId
+        }
+    }
+
+    suspend fun deleteInvoice(invoice: InvoiceEntity) {
+        invoiceDao.delete(invoice)
+    }
+
     // ---- Backup & Restore ----
 
     suspend fun createBackupJson(): String {
@@ -908,14 +989,16 @@ class ClientoRepository(
             customerTagRefs = tagDao.getAllCrossRefs(),
             smsTemplates = templateDao.getAllRaw(),
             operationLogs = logDao.getAllRaw(),
-            preferences = currentPrefs
+            preferences = currentPrefs,
+            bankCards = bankCardDao.getAllRaw(),
+            invoices = invoiceDao.getAllRaw()
         )
         val encoded = BackupCodec.encode(payload)
         logDao.insert(
             OperationLogEntity(
                 type = OperationType.BACKUP_CREATED,
                 title = "${payload.customers.size}",
-                details = "Backup created (${payload.customers.size} customers, ${payload.groups.size} groups, ${payload.tags.size} tags)",
+                details = "Backup created (${payload.customers.size} customers, ${payload.groups.size} groups, ${payload.tags.size} tags, ${payload.bankCards.size} cards, ${payload.invoices.size} invoices)",
                 entityType = "backup",
                 timestamp = System.currentTimeMillis()
             )
@@ -939,6 +1022,8 @@ class ClientoRepository(
             tagDao.deleteAll()
             templateDao.deleteAll()
             logDao.deleteAll()
+            bankCardDao.deleteAll()
+            invoiceDao.deleteAll()
 
             if (payload.customers.isNotEmpty()) customerDao.insertAllReplace(payload.customers)
             if (payload.customerPhones.isNotEmpty()) customerDao.insertExtraPhonesReplace(payload.customerPhones)
@@ -949,12 +1034,14 @@ class ClientoRepository(
             if (payload.customerTagRefs.isNotEmpty()) tagDao.addRefs(payload.customerTagRefs)
             if (payload.smsTemplates.isNotEmpty()) templateDao.insertAllReplace(payload.smsTemplates)
             if (payload.operationLogs.isNotEmpty()) logDao.insertAllReplace(payload.operationLogs)
+            if (payload.bankCards.isNotEmpty()) bankCardDao.insertAllReplace(payload.bankCards)
+            if (payload.invoices.isNotEmpty()) invoiceDao.insertAllReplace(payload.invoices)
 
             logDao.insert(
                 OperationLogEntity(
                     type = OperationType.BACKUP_RESTORED,
                     title = "${payload.customers.size}",
-                    details = "Restored backup (${payload.customers.size} customers, ${payload.groups.size} groups, ${payload.tags.size} tags)",
+                    details = "Restored backup (${payload.customers.size} customers, ${payload.groups.size} groups, ${payload.tags.size} tags, ${payload.bankCards.size} cards, ${payload.invoices.size} invoices)",
                     entityType = "backup",
                     timestamp = now
                 )
