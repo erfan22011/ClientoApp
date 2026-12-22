@@ -32,6 +32,8 @@ import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -49,8 +51,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.cliento.crm.core.util.CurrencyFormatter
 import com.cliento.crm.core.util.DateUtils
 import com.cliento.crm.core.util.DigitUtils
@@ -60,6 +64,8 @@ import com.cliento.crm.data.local.OperationLogEntity
 import com.cliento.crm.data.preferences.CurrencyUnit
 import com.cliento.crm.ui.i18n.LocalStrings
 import com.cliento.crm.ui.theme.parseColorHex
+
+private val DashDebtRed = Color(0xFFDC2626)
 
 @Composable
 fun DashboardScreen(
@@ -75,27 +81,27 @@ fun DashboardScreen(
     onOpenHistory: () -> Unit,
     onFilterPurchased: () -> Unit,
     onFilterNotPurchased: () -> Unit,
-    onFilterDebts: () -> Unit
+    onOpenDebts: () -> Unit
 ) {
     val s = LocalStrings.current
     val conversion = if (stats.totalCustomers > 0) {
         stats.purchasedCount.toFloat() / stats.totalCustomers.toFloat()
     } else 0f
-    val conversionPercent = DigitUtils.localizeDigits("${(conversion * 100).toInt()}%", s.isPersian)
+    val conversionPercent = "${(conversion * 100).toInt()}%"
 
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Header Brand Card
+        // Compact Brand Header with Integrated Conversion Progress Bar
         item {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(20.dp))
                     .background(
                         Brush.linearGradient(
                             colors = listOf(
@@ -105,95 +111,107 @@ fun DashboardScreen(
                         )
                     )
             ) {
-                Row(
-                    modifier = Modifier.padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Column(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = s.appBrand,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Lock,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = s.offlineBadge,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                            }
-                        }
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.25f))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = conversionPercent,
+                                text = s.appBrand,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
-                            Text(
-                                text = s.conversionRate,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
-                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Lock,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = s.offlineBadge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                }
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.28f))
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Text(
+                                    text = conversionPercent,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                                Text(
+                                    text = s.conversionRate,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
+                                )
+                            }
                         }
                     }
+
+                    // Slim inline conversion bar inside header (saves an entire card)
+                    LinearProgressIndicator(
+                        progress = { conversion },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(4.dp)),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        trackColor = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.24f)
+                    )
                 }
             }
         }
 
-        // KPI Grid (2x2)
+        // Compact 3-Column KPI Grid (2 sleek rows)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    KpiCard(
+                    CompactKpiCard(
                         title = s.totalCustomers,
                         value = DigitUtils.toAsciiDigits(stats.totalCustomers.toString()),
                         icon = Icons.Rounded.People,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
-                    KpiCard(
+                    CompactKpiCard(
                         title = if (s.isPersian) "کل اشتراک‌ها" else "Subscriptions",
                         value = DigitUtils.toAsciiDigits(stats.totalSubscriptions.toString()),
                         icon = Icons.Rounded.Subscriptions,
                         tint = Color(0xFF6366F1),
                         modifier = Modifier.weight(1f)
                     )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    KpiCard(
+                    CompactKpiCard(
                         title = s.purchased,
                         value = DigitUtils.toAsciiDigits(stats.purchasedCount.toString()),
                         icon = Icons.Rounded.CheckCircle,
@@ -202,7 +220,12 @@ fun DashboardScreen(
                             .weight(1f)
                             .clickable(onClick = onFilterPurchased)
                     )
-                    KpiCard(
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CompactKpiCard(
                         title = s.notPurchased,
                         value = DigitUtils.toAsciiDigits(stats.notPurchasedCount.toString()),
                         icon = Icons.Rounded.Schedule,
@@ -211,92 +234,147 @@ fun DashboardScreen(
                             .weight(1f)
                             .clickable(onClick = onFilterNotPurchased)
                     )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    KpiCard(
-                        title = if (s.isPersian) "بدهی‌ها (واریز نشده)" else "Unpaid Debts",
+                    CompactKpiCard(
+                        title = if (s.isPersian) "بدهی‌ها" else "Debts",
                         value = DigitUtils.toAsciiDigits(stats.debtCount.toString()),
                         icon = Icons.Rounded.WarningAmber,
-                        tint = Color(0xFFDC2626),
+                        tint = DashDebtRed,
+                        highlightBorder = stats.debtCount > 0,
                         modifier = Modifier
                             .weight(1f)
-                            .clickable(onClick = onFilterDebts)
+                            .clickable(onClick = onOpenDebts)
                     )
-                    KpiCard(
+                    CompactKpiCard(
                         title = s.totalAmount,
                         value = CurrencyFormatter.format(stats.totalAmount, currency, s.isPersian),
                         icon = Icons.Rounded.Payments,
                         tint = Color(0xFF0F766E),
-                        modifier = Modifier.weight(1f),
-                        compactValue = true
+                        compactValue = true,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
 
-        // Conversion progress bar
+        // Quick Actions (prominently visible above the fold!)
         item {
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(s.conversionRate, style = MaterialTheme.typography.titleSmall)
-                        Text(conversionPercent, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
-                    LinearProgressIndicator(
-                        progress = { conversion },
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = s.quickActions,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+
+                // Primary Row: Add Customer + Debts
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onAddCustomer,
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp)),
-                        color = MaterialTheme.colorScheme.secondary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant
+                            .weight(1f)
+                            .height(46.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = s.addCustomer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+
+                    FilledTonalButton(
+                        onClick = onOpenDebts,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(
+                            containerColor = DashDebtRed.copy(alpha = 0.12f),
+                            contentColor = DashDebtRed
+                        ),
+                        border = BorderStroke(1.dp, DashDebtRed.copy(alpha = 0.4f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
+                    ) {
+                        Icon(Icons.Rounded.WarningAmber, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = if (s.isPersian) "بدهی‌ها" else "Debts",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (stats.debtCount > 0) {
+                            Spacer(Modifier.width(5.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = DashDebtRed
+                            ) {
+                                Text(
+                                    text = DigitUtils.toAsciiDigits(stats.debtCount.toString()),
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Secondary Row: Import / Export / SMS
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CompactQuickTile(
+                        label = if (s.isPersian) "ورود اکسل" else "Import",
+                        icon = Icons.Rounded.Upload,
+                        modifier = Modifier.weight(1f),
+                        onClick = onImportExcel
+                    )
+                    CompactQuickTile(
+                        label = if (s.isPersian) "خروجی اکسل" else "Export",
+                        icon = Icons.Rounded.Download,
+                        modifier = Modifier.weight(1f),
+                        onClick = onExportExcel
+                    )
+                    CompactQuickTile(
+                        label = s.navSms,
+                        icon = Icons.Rounded.Sms,
+                        modifier = Modifier.weight(1f),
+                        onClick = onOpenSms
                     )
                 }
             }
-        }
-
-        // Quick Actions
-        item {
-            Text(s.quickActions, style = MaterialTheme.typography.titleMedium)
-            Spacer(modifier = Modifier.height(8.dp))
-            QuickActionChip(s.addCustomer, Icons.Rounded.Add, Modifier.fillMaxWidth(), onAddCustomer)
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                QuickActionChip(s.importExcel, Icons.Rounded.Upload, Modifier.weight(1f), onImportExcel)
-                QuickActionChip(s.exportExcel, Icons.Rounded.Download, Modifier.weight(1f), onExportExcel)
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            QuickActionChip(s.sendSms, Icons.Rounded.Sms, Modifier.fillMaxWidth(), onOpenSms)
         }
 
         // Group Statistics
         item {
-            Text(s.groupStats, style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = s.groupStats,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
         }
         if (groups.isEmpty()) {
             item {
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Text(
                         text = s.noGroupsYet,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier.padding(14.dp)
                     )
                 }
             }
@@ -311,16 +389,16 @@ fun DashboardScreen(
                         .clickable { onOpenGroup(item.group.id) }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(12.dp)
+                                .size(10.dp)
                                 .clip(CircleShape)
                                 .background(color)
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = item.group.name,
                             style = MaterialTheme.typography.titleSmall,
@@ -329,14 +407,14 @@ fun DashboardScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(8.dp),
                             color = color.copy(alpha = 0.14f)
                         ) {
                             Text(
-                                text = s.customersCount(item.customerCount).let { DigitUtils.localizeDigits(it, s.isPersian) },
-                                style = MaterialTheme.typography.labelMedium,
+                                text = DigitUtils.toAsciiDigits(s.customersCount(item.customerCount)),
+                                style = MaterialTheme.typography.labelSmall,
                                 color = color,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                             )
                         }
                     }
@@ -351,48 +429,55 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(s.recentOperations, style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = onOpenHistory) {
-                    Text(s.viewAll)
+                Text(
+                    text = s.recentOperations,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                TextButton(
+                    onClick = onOpenHistory,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) {
+                    Text(s.viewAll, style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
         if (recentLogs.isEmpty()) {
             item {
                 Card(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Text(
                         text = s.noOperationsYet,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp)
+                        modifier = Modifier.padding(14.dp)
                     )
                 }
             }
         } else {
-            items(recentLogs, key = { "dash_log_${it.id}" }) { log ->
+            items(recentLogs.take(5), key = { "dash_log_${it.id}" }) { log ->
                 Card(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
-                        modifier = Modifier.padding(14.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.History,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(12.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = s.opLabel(log.type),
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.labelLarge
                             )
                             val subtitle = listOf(log.title, log.details).filter { it.isNotBlank() }.joinToString(" — ")
                             if (subtitle.isNotBlank()) {
@@ -415,70 +500,109 @@ fun DashboardScreen(
                 }
             }
         }
-        item { Spacer(modifier = Modifier.height(72.dp)) }
+
+        item { Spacer(modifier = Modifier.height(76.dp)) }
     }
 }
 
 @Composable
-private fun KpiCard(
+private fun CompactKpiCard(
     title: String,
     value: String,
     icon: ImageVector,
     tint: Color,
     modifier: Modifier = Modifier,
-    compactValue: Boolean = false
+    compactValue: Boolean = false,
+    highlightBorder: Boolean = false
 ) {
     Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        shape = RoundedCornerShape(15.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (highlightBorder) tint.copy(alpha = 0.06f) else MaterialTheme.colorScheme.surface
+        ),
+        border = BorderStroke(
+            width = if (highlightBorder) 1.3.dp else 1.dp,
+            color = if (highlightBorder) tint.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+        ),
         modifier = modifier
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
                     .background(tint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
             }
-            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = value,
-                style = if (compactValue) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                style = if (compactValue) MaterialTheme.typography.labelLarge else MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
+                color = if (highlightBorder) tint else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
             )
         }
     }
 }
 
 @Composable
-private fun QuickActionChip(
+private fun CompactQuickTile(
     label: String,
     icon: ImageVector,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    FilledTonalButton(
-        onClick = onClick,
+    Surface(
         shape = RoundedCornerShape(14.dp),
-        modifier = modifier.height(48.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp)
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
+        modifier = modifier
+            .height(60.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelLarge)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(19.dp)
+            )
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }

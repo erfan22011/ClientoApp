@@ -48,6 +48,21 @@ data class CustomerWithRelations(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
+
+    val selectedDebtSubscriptions: List<String>
+        get() {
+            val saved = customer.debtSubscriptions
+                .split("|")
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+            return saved.ifEmpty { allSubscriptions }
+        }
+
+    fun debtSubscriptionsLabel(): String {
+        return selectedDebtSubscriptions.joinToString(" و ")
+            .ifBlank { customer.fullName.ifBlank { customer.phoneNumber } }
+    }
 }
 
 data class GroupWithCount(

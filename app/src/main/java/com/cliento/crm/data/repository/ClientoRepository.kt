@@ -91,6 +91,10 @@ class ClientoRepository(
 
     fun observeSubscriptionNames(): Flow<List<String>> = customerDao.observeSubscriptionNames()
 
+    fun observeAllActiveCustomers(): Flow<List<CustomerWithRelations>> = customerDao.observeAllActiveWithRelations()
+
+    fun observeDebtCustomers(): Flow<List<CustomerWithRelations>> = customerDao.observeDebtCustomers()
+
     fun observeGroupsWithCount(): Flow<List<GroupWithCount>> = groupDao.observeGroupsWithCount()
 
     fun observeTagsWithCount(): Flow<List<TagWithCount>> = tagDao.observeTagsWithCount()
@@ -124,7 +128,8 @@ class ClientoRepository(
         extraSubscriptions: List<String> = emptyList(),
         hasDebt: Boolean = false,
         debtAmount: Long = 0L,
-        debtNote: String = ""
+        debtNote: String = "",
+        debtSubscriptions: String? = null
     ): Result<Long> = runCatching {
         val now = System.currentTimeMillis()
         val trimmedName = fullName.trim()
@@ -179,7 +184,8 @@ class ClientoRepository(
                     updatedAt = now,
                     hasDebt = hasDebt,
                     debtAmount = if (hasDebt) debtAmount.coerceAtLeast(0L) else 0L,
-                    debtNote = if (hasDebt) debtNote.trim() else ""
+                    debtNote = if (hasDebt) debtNote.trim() else "",
+                    debtSubscriptions = if (hasDebt) debtSubscriptions.orEmpty().trim() else ""
                 )
                 val newId = customerDao.insert(entity)
                 logDao.insert(
@@ -211,7 +217,8 @@ class ClientoRepository(
                     updatedAt = now,
                     hasDebt = hasDebt,
                     debtAmount = if (hasDebt) debtAmount.coerceAtLeast(0L) else 0L,
-                    debtNote = if (hasDebt) debtNote.trim() else ""
+                    debtNote = if (hasDebt) debtNote.trim() else "",
+                    debtSubscriptions = if (hasDebt) (debtSubscriptions ?: current.debtSubscriptions).trim() else ""
                 )
                 customerDao.update(updated)
                 logDao.insert(
@@ -318,10 +325,51 @@ class ClientoRepository(
         }
     }
 
+    suspend fun setCustomerDebt(
+        customerId: Long,
+        debtAmount: Long,
+        debtNote: String,
+        debtSubscriptions: List<String>
+    ) {
+        val now = System.currentTimeMillis()
+        val encodedSubs = debtSubscriptions
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .joinToString(" | ")
+        db.withTransaction {
+            customerDao.updateDebtStatus(
+                id = customerId,
+                hasDebt = true,
+                debtAmount = debtAmount.coerceAtLeast(0L),
+                debtNote = debtNote.trim(),
+                debtSubscriptions = encodedSubs,
+                updatedAt = now
+            )
+            logDao.insert(
+                OperationLogEntity(
+                    type = OperationType.CUSTOMER_UPDATED,
+                    title = "#$customerId",
+                    details = "Debt recorded: ${debtAmount.coerceAtLeast(0L)} ($encodedSubs)",
+                    entityType = "customer",
+                    entityId = customerId,
+                    timestamp = now
+                )
+            )
+        }
+    }
+
     suspend fun clearCustomerDebt(customerId: Long) {
         val now = System.currentTimeMillis()
         db.withTransaction {
-            customerDao.updateDebtStatus(customerId, hasDebt = false, debtAmount = 0L, debtNote = "", updatedAt = now)
+            customerDao.updateDebtStatus(
+                id = customerId,
+                hasDebt = false,
+                debtAmount = 0L,
+                debtNote = "",
+                debtSubscriptions = "",
+                updatedAt = now
+            )
             logDao.insert(
                 OperationLogEntity(
                     type = OperationType.CUSTOMER_UPDATED,

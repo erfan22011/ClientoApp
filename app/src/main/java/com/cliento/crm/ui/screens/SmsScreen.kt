@@ -52,7 +52,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -65,7 +64,6 @@ import com.cliento.crm.data.local.CustomerWithRelations
 import com.cliento.crm.data.local.GroupWithCount
 import com.cliento.crm.data.local.PurchaseStatus
 import com.cliento.crm.data.local.SmsTemplateEntity
-import com.cliento.crm.ui.MainViewModel
 import com.cliento.crm.ui.i18n.LocalStrings
 import kotlinx.coroutines.delay
 
@@ -83,10 +81,10 @@ fun SmsScreen(
     onSaveTemplate: (id: Long?, title: String, body: String) -> Unit,
     onDeleteTemplate: (SmsTemplateEntity) -> Unit,
     onSearchCustomers: suspend (String) -> List<CustomerEntity>,
-    onNotify: (String) -> Unit
+    onNotify: (String) -> Unit,
+    onOpenSmsWithSim: (phone: String, body: String, onSuccess: () -> Unit) -> Unit
 ) {
     val s = LocalStrings.current
-    val context = LocalContext.current
     var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
     var recipientInput by remember { mutableStateOf("") }
@@ -309,11 +307,8 @@ fun SmsScreen(
                                 val personalized = messageBody
                                     .replace("{name}", displayName)
                                     .replace("{subscription}", subName)
-                                val ok = MainViewModel.openSmsComposer(context, targetPhone, personalized)
-                                if (ok) {
+                                onOpenSmsWithSim(targetPhone, personalized) {
                                     onRecordPrepared(1, "Single SMS opened for ${PhoneNormalizer.normalize(targetPhone)}")
-                                } else {
-                                    onNotify(s.noSmsAppError)
                                 }
                             },
                             modifier = Modifier
@@ -453,8 +448,7 @@ fun SmsScreen(
                                     }
                                     OutlinedButton(
                                         onClick = {
-                                            val ok = MainViewModel.openSmsComposer(context, c.phoneNumber, personalized)
-                                            if (!ok) onNotify(s.noSmsAppError)
+                                            onOpenSmsWithSim(c.phoneNumber, personalized) {}
                                         }
                                     ) {
                                         Text(s.openNextSms)

@@ -90,7 +90,9 @@ data class CustomerEntity(
     @ColumnInfo(name = "debt_amount")
     val debtAmount: Long = 0L,
     @ColumnInfo(name = "debt_note")
-    val debtNote: String = ""
+    val debtNote: String = "",
+    @ColumnInfo(name = "debt_subscriptions")
+    val debtSubscriptions: String = ""
 )
 
 @Serializable

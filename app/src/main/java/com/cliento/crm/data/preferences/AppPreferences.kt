@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -46,7 +47,9 @@ data class UserPreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val viewMode: CustomerViewMode = CustomerViewMode.MODERN_CARDS,
     val currency: CurrencyUnit = CurrencyUnit.TOMAN,
-    val appLockEnabled: Boolean = false
+    val appLockEnabled: Boolean = false,
+    // -1 = ask once, 0 = SIM 1, 1 = SIM 2, 2 = system default
+    val preferredSimSlot: Int = -1
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -57,6 +60,7 @@ class PreferencesRepository(private val context: Context) {
         val VIEW_MODE = stringPreferencesKey("view_mode")
         val CURRENCY = stringPreferencesKey("currency")
         val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val PREFERRED_SIM_SLOT = intPreferencesKey("preferred_sim_slot")
     }
 
     val preferences: Flow<UserPreferences> = context.dataStore.data
@@ -77,7 +81,8 @@ class PreferencesRepository(private val context: Context) {
                     ?: CustomerViewMode.MODERN_CARDS,
                 currency = prefs[Keys.CURRENCY]?.let { runCatching { CurrencyUnit.valueOf(it) }.getOrNull() }
                     ?: CurrencyUnit.TOMAN,
-                appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false
+                appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+                preferredSimSlot = prefs[Keys.PREFERRED_SIM_SLOT] ?: -1
             )
         }
 
@@ -101,6 +106,10 @@ class PreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.APP_LOCK_ENABLED] = enabled }
     }
 
+    suspend fun setPreferredSimSlot(slot: Int) {
+        context.dataStore.edit { it[Keys.PREFERRED_SIM_SLOT] = slot }
+    }
+
     suspend fun replaceAll(prefs: UserPreferences) {
         context.dataStore.edit {
             it[Keys.LANGUAGE] = prefs.language.name
@@ -108,6 +117,7 @@ class PreferencesRepository(private val context: Context) {
             it[Keys.VIEW_MODE] = prefs.viewMode.name
             it[Keys.CURRENCY] = prefs.currency.name
             it[Keys.APP_LOCK_ENABLED] = prefs.appLockEnabled
+            it[Keys.PREFERRED_SIM_SLOT] = prefs.preferredSimSlot
         }
     }
 }

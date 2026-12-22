@@ -75,6 +75,7 @@ import com.cliento.crm.ui.screens.CustomerDetailScreen
 import com.cliento.crm.ui.screens.CustomerEditorScreen
 import com.cliento.crm.ui.screens.CustomersScreen
 import com.cliento.crm.ui.screens.DashboardScreen
+import com.cliento.crm.ui.screens.DebtsScreen
 import com.cliento.crm.ui.screens.GroupsScreen
 import com.cliento.crm.ui.screens.LockScreen
 import com.cliento.crm.ui.screens.OperationHistoryScreen
@@ -90,6 +91,7 @@ private object Routes {
     const val SMS = "sms"
     const val SETTINGS = "settings"
     const val HISTORY = "history"
+    const val DEBTS = "debts"
     const val CUSTOMER_NEW = "customer/new?phone={phone}&sub={sub}"
     const val CUSTOMER_EDIT = "customer/edit/{id}"
     const val CUSTOMER_DETAIL = "customer/detail/{id}"
@@ -102,6 +104,12 @@ private object Routes {
 }
 
 private data class NavTab(val route: String, val icon: ImageVector, val label: String)
+
+private data class PendingSmsRequest(
+    val phone: String,
+    val body: String,
+    val onSuccess: () -> Unit
+)
 
 @Composable
 fun ClientoAppRoot(
@@ -162,9 +170,25 @@ private fun ClientoMainScaffold(
     val logsType by viewModel.logsTypeFilter.collectAsState()
     val importPreview by viewModel.importPreview.collectAsState()
     val pendingRestore by viewModel.pendingRestorePayload.collectAsState()
+    val activeCustomers by viewModel.activeCustomers.collectAsState()
+    val debtCustomers by viewModel.debtCustomers.collectAsState()
 
     var smsInitialTab by rememberSaveable { mutableIntStateOf(0) }
     var pendingExportSelected by rememberSaveable { mutableStateOf(false) }
+    var pendingSmsRequest by remember { mutableStateOf<PendingSmsRequest?>(null) }
+
+    fun sendSmsWithSimChoice(phone: String, body: String, onSuccess: () -> Unit) {
+        if (prefs.preferredSimSlot == -1) {
+            pendingSmsRequest = PendingSmsRequest(phone, body, onSuccess)
+        } else {
+            val ok = MainViewModel.openSmsComposer(context, phone, body, prefs.preferredSimSlot)
+            if (ok) {
+                onSuccess()
+            } else {
+                viewModel.emitMessage(s.noSmsAppError)
+            }
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
@@ -285,9 +309,37 @@ private fun ClientoMainScaffold(
                             viewModel.applyQuickFilter(purchaseStatus = PurchaseStatus.NOT_PURCHASED)
                             navigateToTab(Routes.CUSTOMERS)
                         },
-                        onFilterDebts = {
-                            viewModel.applyQuickFilter(onlyWithDebt = true)
-                            navigateToTab(Routes.CUSTOMERS)
+                        onOpenDebts = {
+                            navController.navigate(Routes.DEBTS)
+                        }
+                    )
+                }
+
+                composable(Routes.DEBTS) {
+                    DebtsScreen(
+                        debtCustomers = debtCustomers,
+                        activeCustomers = activeCustomers,
+                        currency = prefs.currency,
+                        onBack = { navController.popBackStack() },
+                        onOpenDetail = { id -> navController.navigate("customer/detail/$id") },
+                        onSaveDebt = { cid, amount, note, subs ->
+                            viewModel.setCustomerDebt(cid, amount, note, subs)
+                            viewModel.emitMessage(
+                                if (s.isPersian) "بدهی با موفقیت ثبت شد." else "Debt saved successfully."
+                            )
+                        },
+                        onClearDebt = { cid ->
+                            viewModel.clearCustomerDebt(cid)
+                            viewModel.emitMessage(
+                                if (s.isPersian) "بدهی با موفقیت تسویه شد." else "Debt marked as paid."
+                            )
+                        },
+                        onSendReminderSms = { item ->
+                            val subs = item.debtSubscriptionsLabel()
+                            val reminderBody = "سلام وقت بخیر یادآوری واریزی ($subs) 🙏🌹"
+                            sendSmsWithSimChoice(item.customer.phoneNumber, reminderBody) {
+                                viewModel.recordSmsPrepared(1, "Debt reminder SMS for $subs")
+                            }
                         }
                     )
                 }
@@ -318,21 +370,15 @@ private fun ClientoMainScaffold(
                         onEditCustomer = { id -> navController.navigate("customer/edit/$id") },
                         onQuickSms = { item ->
                             val label = item.customer.fullName.ifBlank { item.customer.subscriptionName }
-                            val ok = MainViewModel.openSmsComposer(context, item.customer.phoneNumber, "")
-                            if (ok) {
+                            sendSmsWithSimChoice(item.customer.phoneNumber, "") {
                                 viewModel.recordSmsPrepared(1, "Quick SMS for $label")
-                            } else {
-                                viewModel.emitMessage(s.noSmsAppError)
                             }
                         },
                         onDebtReminderSms = { item ->
-                            val subs = item.allSubscriptions.joinToString(" و ").ifBlank { item.customer.fullName }
+                            val subs = item.debtSubscriptionsLabel()
                             val reminderBody = "سلام وقت بخیر یادآوری واریزی ($subs) 🙏🌹"
-                            val ok = MainViewModel.openSmsComposer(context, item.customer.phoneNumber, reminderBody)
-                            if (ok) {
+                            sendSmsWithSimChoice(item.customer.phoneNumber, reminderBody) {
                                 viewModel.recordSmsPrepared(1, "Debt reminder SMS for $subs")
-                            } else {
-                                viewModel.emitMessage(s.noSmsAppError)
                             }
                         },
                         onBulkSms = {
@@ -410,7 +456,8 @@ private fun ClientoMainScaffold(
                         onSaveTemplate = viewModel::saveTemplate,
                         onDeleteTemplate = viewModel::deleteTemplate,
                         onSearchCustomers = { q -> viewModel.repository.searchCustomersForSms(q) },
-                        onNotify = viewModel::emitMessage
+                        onNotify = viewModel::emitMessage,
+                        onOpenSmsWithSim = ::sendSmsWithSimChoice
                     )
                 }
 
@@ -421,6 +468,7 @@ private fun ClientoMainScaffold(
                         onSetTheme = viewModel::setThemeMode,
                         onSetCurrency = viewModel::setCurrency,
                         onSetViewMode = viewModel::setViewMode,
+                        onSetPreferredSimSlot = viewModel::setPreferredSimSlot,
                         onToggleAppLock = onToggleAppLock,
                         onImportExcel = {
                             importExcelLauncher.launch(
@@ -516,21 +564,15 @@ private fun ClientoMainScaffold(
                         onEdit = { cid -> navController.navigate("customer/edit/$cid") },
                         onSendSms = { item ->
                             val label = item.customer.fullName.ifBlank { item.customer.subscriptionName }
-                            val ok = MainViewModel.openSmsComposer(context, item.customer.phoneNumber, "")
-                            if (ok) {
+                            sendSmsWithSimChoice(item.customer.phoneNumber, "") {
                                 viewModel.recordSmsPrepared(1, "SMS opened for $label")
-                            } else {
-                                viewModel.emitMessage(s.noSmsAppError)
                             }
                         },
                         onDebtReminderSms = { item ->
-                            val subs = item.allSubscriptions.joinToString(" و ").ifBlank { item.customer.fullName }
+                            val subs = item.debtSubscriptionsLabel()
                             val reminderBody = "سلام وقت بخیر یادآوری واریزی ($subs) 🙏🌹"
-                            val ok = MainViewModel.openSmsComposer(context, item.customer.phoneNumber, reminderBody)
-                            if (ok) {
+                            sendSmsWithSimChoice(item.customer.phoneNumber, reminderBody) {
                                 viewModel.recordSmsPrepared(1, "Debt reminder SMS for $subs")
-                            } else {
-                                viewModel.emitMessage(s.noSmsAppError)
                             }
                         },
                         onClearDebt = { cid ->
@@ -636,6 +678,89 @@ private fun ClientoMainScaffold(
             },
             dismissButton = {
                 TextButton(onClick = viewModel::dismissRestoreDialog) { Text(s.cancel) }
+            }
+        )
+    }
+
+    // One-time SIM Selection Dialog for SMS
+    pendingSmsRequest?.let { req ->
+        var chosenSlot by remember { mutableIntStateOf(0) }
+        AlertDialog(
+            onDismissRequest = { pendingSmsRequest = null },
+            title = {
+                Text(
+                    text = if (s.isPersian) "انتخاب سیم‌کارت ارسال پیامک" else "Select SIM Card for SMS",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (s.isPersian) {
+                            "برای جلوگیری از ارسال با شماره اشتباه، یک‌بار سیم‌کارت ارسال پیامک را انتخاب کنید. بعداً از بخش تنظیمات قابل تغییر است."
+                        } else {
+                            "Choose your default SIM card for sending SMS. You can change this anytime in Settings."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    listOf(
+                        0 to (if (s.isPersian) "سیم‌کارت 1" else "SIM 1"),
+                        1 to (if (s.isPersian) "سیم‌کارت 2" else "SIM 2"),
+                        2 to (if (s.isPersian) "پیش‌فرض گوشی" else "System Default")
+                    ).forEach { (slot, label) ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (chosenSlot == slot) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (chosenSlot == slot) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { chosenSlot = slot }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = chosenSlot == slot,
+                                    onClick = { chosenSlot = slot }
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (chosenSlot == slot) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.setPreferredSimSlot(chosenSlot)
+                        pendingSmsRequest = null
+                        val ok = MainViewModel.openSmsComposer(context, req.phone, req.body, chosenSlot)
+                        if (ok) {
+                            req.onSuccess()
+                        } else {
+                            viewModel.emitMessage(s.noSmsAppError)
+                        }
+                    }
+                ) {
+                    Text(s.confirm)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingSmsRequest = null }) { Text(s.cancel) }
             }
         )
     }

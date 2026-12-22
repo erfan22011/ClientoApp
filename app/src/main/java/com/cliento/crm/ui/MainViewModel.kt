@@ -105,6 +105,18 @@ class MainViewModel(
         initialValue = emptyList()
     )
 
+    val activeCustomers: StateFlow<List<CustomerWithRelations>> = repository.observeAllActiveCustomers().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
+    val debtCustomers: StateFlow<List<CustomerWithRelations>> = repository.observeDebtCustomers().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
+    )
+
     val smsTemplates: StateFlow<List<SmsTemplateEntity>> = repository.observeSmsTemplates().stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
@@ -191,6 +203,15 @@ class MainViewModel(
         _selectedCustomerIds.value = emptySet()
     }
 
+    fun setCustomerDebt(
+        id: Long,
+        debtAmount: Long,
+        debtNote: String,
+        debtSubscriptions: List<String>
+    ) = viewModelScope.launch {
+        repository.setCustomerDebt(id, debtAmount, debtNote, debtSubscriptions)
+    }
+
     fun clearCustomerDebt(id: Long) = viewModelScope.launch {
         repository.clearCustomerDebt(id)
     }
@@ -227,6 +248,10 @@ class MainViewModel(
 
     fun setAppLockEnabled(enabled: Boolean) = viewModelScope.launch {
         prefsRepository.setAppLockEnabled(enabled)
+    }
+
+    fun setPreferredSimSlot(slot: Int) = viewModelScope.launch {
+        prefsRepository.setPreferredSimSlot(slot)
     }
 
     // ---- Customer Operations ----
@@ -503,11 +528,20 @@ class MainViewModel(
 
     companion object {
         private const val MAX_BACKUP_BYTES = 25 * 1024 * 1024 // 25 MB safe limit
-        fun openSmsComposer(context: Context, phoneRaw: String, body: String): Boolean {
+        fun openSmsComposer(context: Context, phoneRaw: String, body: String, simSlot: Int = -1): Boolean {
             val phone = PhoneNormalizer.forSmsUri(phoneRaw)
             val intent = Intent(Intent.ACTION_SENDTO).apply {
                 data = Uri.parse("smsto:$phone")
                 putExtra("sms_body", body)
+                if (simSlot == 0 || simSlot == 1) {
+                    // Best-effort OEM extras; zero extra permissions required for Play Protect safety.
+                    putExtra("sim_slot", simSlot)
+                    putExtra("com.android.phone.extra.slot", simSlot)
+                    putExtra("android.telephony.extra.SLOT_INDEX", simSlot)
+                    putExtra("simSlot", simSlot)
+                    putExtra("slot", simSlot)
+                    putExtra("subscription", simSlot)
+                }
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             return try {

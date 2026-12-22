@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +48,7 @@ import com.cliento.crm.data.preferences.ThemeMode
 import com.cliento.crm.data.preferences.UserPreferences
 import com.cliento.crm.ui.i18n.LocalStrings
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     prefs: UserPreferences,
@@ -53,6 +56,7 @@ fun SettingsScreen(
     onSetTheme: (ThemeMode) -> Unit,
     onSetCurrency: (CurrencyUnit) -> Unit,
     onSetViewMode: (CustomerViewMode) -> Unit,
+    onSetPreferredSimSlot: (Int) -> Unit,
     onToggleAppLock: (Boolean) -> Unit,
     onImportExcel: () -> Unit,
     onExportExcel: () -> Unit,
@@ -142,6 +146,47 @@ fun SettingsScreen(
                             label = { Text(s.viewCompact) }
                         )
                     }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Text(
+                        text = if (s.isPersian) "سیم‌کارت ارسال پیامک" else "SMS SIM Card",
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        FilterChip(
+                            selected = prefs.preferredSimSlot == 0,
+                            onClick = { onSetPreferredSimSlot(0) },
+                            label = { Text(if (s.isPersian) "سیم‌کارت 1" else "SIM 1") }
+                        )
+                        FilterChip(
+                            selected = prefs.preferredSimSlot == 1,
+                            onClick = { onSetPreferredSimSlot(1) },
+                            label = { Text(if (s.isPersian) "سیم‌کارت 2" else "SIM 2") }
+                        )
+                        FilterChip(
+                            selected = prefs.preferredSimSlot == 2,
+                            onClick = { onSetPreferredSimSlot(2) },
+                            label = { Text(if (s.isPersian) "پیش‌فرض گوشی" else "System Default") }
+                        )
+                        FilterChip(
+                            selected = prefs.preferredSimSlot == -1,
+                            onClick = { onSetPreferredSimSlot(-1) },
+                            label = { Text(if (s.isPersian) "پرسش در ارسال" else "Ask Before Send") }
+                        )
+                    }
+                    Text(
+                        text = if (s.isPersian) {
+                            "برای جلوگیری از ارسال با شماره اشتباه. ممکن است در برخی گوشی‌ها برنامه پیامک پیش‌فرض انتخاب سیم را از خود بگیرد."
+                        } else {
+                            "Helps avoid sending from the wrong number. Some OEM SMS apps may override the selected SIM slot."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

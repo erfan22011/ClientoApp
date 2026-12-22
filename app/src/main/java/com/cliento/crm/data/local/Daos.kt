@@ -85,6 +85,14 @@ interface CustomerDao {
     suspend fun getAllActiveWithRelations(): List<CustomerWithRelations>
 
     @Transaction
+    @Query("SELECT * FROM customers WHERE is_deleted = 0 ORDER BY updated_at DESC")
+    fun observeAllActiveWithRelations(): Flow<List<CustomerWithRelations>>
+
+    @Transaction
+    @Query("SELECT * FROM customers WHERE is_deleted = 0 AND has_debt = 1 ORDER BY updated_at DESC")
+    fun observeDebtCustomers(): Flow<List<CustomerWithRelations>>
+
+    @Transaction
     @Query("SELECT * FROM customers WHERE id IN (:ids)")
     suspend fun getByIdsWithRelations(ids: List<Long>): List<CustomerWithRelations>
 
@@ -178,8 +186,15 @@ interface CustomerDao {
     )
     fun observeDashboardStats(recentSince: Long): Flow<DashboardStats>
 
-    @Query("UPDATE customers SET has_debt = :hasDebt, debt_amount = :debtAmount, debt_note = :debtNote, updated_at = :updatedAt WHERE id = :id")
-    suspend fun updateDebtStatus(id: Long, hasDebt: Boolean, debtAmount: Long, debtNote: String, updatedAt: Long)
+    @Query("UPDATE customers SET has_debt = :hasDebt, debt_amount = :debtAmount, debt_note = :debtNote, debt_subscriptions = :debtSubscriptions, updated_at = :updatedAt WHERE id = :id")
+    suspend fun updateDebtStatus(
+        id: Long,
+        hasDebt: Boolean,
+        debtAmount: Long,
+        debtNote: String,
+        debtSubscriptions: String,
+        updatedAt: Long
+    )
 }
 
 @Dao
