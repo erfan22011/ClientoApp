@@ -53,4 +53,22 @@ class XlsxCodecTest {
         assertEquals(1, preview.duplicateDbRows.size)
         assertEquals(2, preview.errorRows.size)
     }
+
+    @Test
+    fun parsesUtf8BomCsvFallbackWithQuotedFields() {
+        val csv = "\uFEFFنام و نام خانوادگی,شماره تماس,نام اشتراک / محصول,وضعیت خرید,مبلغ خرید\r\n" +
+            ",09120000001,sample_user_1,خریداری شده,0\r\n" +
+            "\"نام, تست\",09120000002,\"subA و subB\",خریداری شده,250000\r\n"
+        val rows = XlsxCodec.read(csv.toByteArray(Charsets.UTF_8).inputStream())
+        assertEquals(3, rows.size)
+        assertEquals("09120000001", rows[1][1])
+        assertEquals("sample_user_1", rows[1][2])
+        assertEquals("نام, تست", rows[2][0])
+        assertEquals("subA و subB", rows[2][2])
+
+        val preview = CustomerExcelMapper.parseRows(rows, emptySet())
+        assertEquals(2, preview.validNewRows.size)
+        assertEquals(0, preview.errorRows.size)
+        assertEquals(PurchaseStatus.PURCHASED, preview.validNewRows[0].purchaseStatus)
+    }
 }

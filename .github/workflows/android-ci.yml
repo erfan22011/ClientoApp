@@ -41,33 +41,31 @@ jobs:
             echo "CLIENTO_KEYSTORE_PATH=$RUNNER_TEMP/cliento-release.jks" >> "$GITHUB_ENV"
             echo "Release keystore decoded."
           else
-            echo "::warning::CLIENTO_KEYSTORE_BASE64 is not set; release APKs will use debug signing fallback."
+            echo "::warning::CLIENTO_KEYSTORE_BASE64 is not set; release APK will use debug signing fallback."
           fi
 
-      - name: Run Unit Tests (Standard & SMS Scanner)
-        run: gradle testStandardDebugUnitTest testSmsDebugUnitTest --stacktrace
+      - name: Run Unit Tests (Standard Play-Protect-Safe Edition)
+        run: gradle testStandardDebugUnitTest --stacktrace
 
       - name: Run Android Lint (Static Analysis)
-        run: gradle lintStandardDebug lintSmsDebug --stacktrace
+        run: gradle lintStandardDebug --stacktrace
 
-      - name: Build Debug APKs
-        run: gradle assembleStandardDebug assembleSmsDebug --stacktrace
+      - name: Build Debug APK
+        run: gradle assembleStandardDebug --stacktrace
 
-      - name: Build Release APKs
+      - name: Build Release APK
         env:
           CLIENTO_KEYSTORE_PASSWORD: ${{ secrets.CLIENTO_KEYSTORE_PASSWORD }}
           CLIENTO_KEY_ALIAS: ${{ secrets.CLIENTO_KEY_ALIAS }}
           CLIENTO_KEY_PASSWORD: ${{ secrets.CLIENTO_KEY_PASSWORD }}
-        run: gradle assembleStandardRelease assembleSmsRelease --stacktrace
+        run: gradle assembleStandardRelease --stacktrace
 
       - name: Prepare Universal APK filenames
         run: |
           mkdir -p dist
           STD_RELEASE=$(find app/build/outputs/apk/standard/release -name "*.apk" | head -n 1)
-          SMS_RELEASE=$(find app/build/outputs/apk/sms/release -name "*.apk" | head -n 1)
           STD_DEBUG=$(find app/build/outputs/apk/standard/debug -name "*.apk" | head -n 1)
           test -n "$STD_RELEASE" && cp "$STD_RELEASE" "dist/Cliento-universal-release.apk"
-          test -n "$SMS_RELEASE" && cp "$SMS_RELEASE" "dist/Cliento-sms-scanner-release.apk"
           test -n "$STD_DEBUG" && cp "$STD_DEBUG" "dist/Cliento-universal-debug.apk"
           ls -lh dist/
 
@@ -76,13 +74,6 @@ jobs:
         with:
           name: Cliento-universal-release-apk
           path: dist/Cliento-universal-release.apk
-          if-no-files-found: error
-
-      - name: Upload SMS Scanner Release APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Cliento-sms-scanner-release-apk
-          path: dist/Cliento-sms-scanner-release.apk
           if-no-files-found: error
 
       - name: Upload Debug APK artifact
@@ -107,21 +98,19 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: Cliento ${{ github.ref_name }} (Universal Dual Edition)
+          name: Cliento ${{ github.ref_name }} (Universal - Play Protect Safe)
           body: |
             ### فایل‌های نصب نسخه ${{ github.ref_name }}
 
-            - **`Cliento-universal-release.apk`** (نسخه استاندارد): بدون مجوز `READ_SMS` — سازگار ۱۰۰٪ با سپر امنیتی گوگل (Google Play Protect). مناسب نصب عادی روی تمام گوشی‌ها.
-            - **`Cliento-sms-scanner-release.apk`** (نسخه جست‌وجوی مستقیم پیامک): دارای مجوز فقط‌خواندنی `READ_SMS` برای جست‌وجوی مستقیم نام اشتراک در دیتابیس پیامک‌های گوشی (بدون هیچ تغییر یا ارسال خودکار). برای نصب مستقیم این نسخه، باید Play Protect را موقتاً هنگام نصب خاموش کنید یا از `adb install` استفاده نمایید.
-            - **`Cliento-universal-debug.apk`**: نسخه دیباگ استاندارد جهت تست.
+            - **`Cliento-universal-release.apk`**: نسخه استاندارد یونیورسال، بدون مجوز `READ_SMS` — سازگار ۱۰۰٪ با سپر امنیتی گوگل (Google Play Protect).
+            - **`Cliento-universal-debug.apk`**: نسخه دیباگ جهت تست.
 
             ### تغییرات مهم این نسخه
-            - پشتیبانی از **چند شماره تماس** و **چند نام اشتراک** برای هر مشتری با دکمه **`+`** پویا کنار فیلدها (دیتابیس نسخه 2 با مهاجرت امن بدون از دست رفتن اطلاعات).
-            - جست‌وجو، فیلتر، بررسی تکراری نبودن شماره‌ها، خروجی اکسل و پشتیبان‌گیری برای **همه شماره‌ها و اشتراک‌ها**.
-            - تنظیم وضعیت **«خریداری شده»** به عنوان مقدار پیش‌فرض در فرم افزودن مشتری جدید.
-            - نمایش تمام شماره‌ها و مبالغ با ارقام انگلیسی (`0-9`) و جهت `LTR`، نوار ناوبری شناور مدرن و فرم یک‌صفحه‌ای با دکمه ذخیره پین‌شده.
+            - رفع کامل خطای ورود اکسل روی اندروید (`This parser does not support specification "Unknown" version "0.0"`).
+            - پشتیبانی از ورود هم فایل **`.xlsx`** و هم فایل **`.csv`** (با پشتیبانی UTF-8 BOM).
+            - حفظ تمام قابلیت‌های نسخه 1.3.0 (چندشماره‌ای، چنداشتراکی، دکمه `+` پویا، وضعیت پیش‌فرض خریداری شده، شماره‌ها و مبالغ انگلیسی LTR).
+            - انتشار فقط نسخه عادی یونیورسال بدون مجوز `READ_SMS`.
           files: |
             dist/Cliento-universal-release.apk
-            dist/Cliento-sms-scanner-release.apk
             dist/Cliento-universal-debug.apk
           generate_release_notes: false

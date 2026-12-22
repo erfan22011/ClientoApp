@@ -274,6 +274,10 @@ private fun ClientoMainScaffold(
                             importExcelLauncher.launch(
                                 arrayOf(
                                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                    "text/csv",
+                                    "text/comma-separated-values",
+                                    "application/csv",
+                                    "text/plain",
                                     "application/octet-stream"
                                 )
                             )
@@ -427,6 +431,10 @@ private fun ClientoMainScaffold(
                             importExcelLauncher.launch(
                                 arrayOf(
                                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                                    "text/csv",
+                                    "text/comma-separated-values",
+                                    "application/csv",
+                                    "text/plain",
                                     "application/octet-stream"
                                 )
                             )

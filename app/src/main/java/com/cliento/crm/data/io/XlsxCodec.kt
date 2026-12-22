@@ -1,13 +1,16 @@
 package com.cliento.crm.data.io
 
 import org.w3c.dom.Element
+import org.xml.sax.InputSource
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.StringReader
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilder
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -42,15 +45,31 @@ object XlsxCodec {
     }
 
     /**
-     * Reads the first worksheet from an `.xlsx` input stream as rows of strings.
+     * Reads the first worksheet from an `.xlsx` input stream (or UTF-8 `.csv` fallback)
+     * as rows of strings.
      */
     fun read(inputStream: InputStream): List<List<String>> {
+        val allBytes = readBounded(inputStream, MAX_TOTAL_BYTES)
+        if (allBytes.isEmpty()) {
+            throw IllegalArgumentException("File is empty.")
+        }
+
+        // Detect ZIP/OOXML magic header (PK\x03\x04). If absent, treat as UTF-8 CSV.
+        val isZip = allBytes.size >= 4 &&
+            allBytes[0] == 0x50.toByte() &&
+            allBytes[1] == 0x4B.toByte() &&
+            allBytes[2] == 0x03.toByte() &&
+            allBytes[3] == 0x04.toByte()
+        if (!isZip) {
+            return parseCsv(allBytes)
+        }
+
         var sharedStringsBytes: ByteArray? = null
         var sheetBytes: ByteArray? = null
         var fallbackSheetName: String? = null
         var totalBytes = 0L
 
-        ZipInputStream(inputStream).use { zip ->
+        ZipInputStream(allBytes.inputStream()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val name = entry.name.replace('\\', '/')
@@ -106,21 +125,83 @@ object XlsxCodec {
         return out.toByteArray()
     }
 
-    private fun secureDocumentBuilderFactory(): DocumentBuilderFactory {
-        return DocumentBuilderFactory.newInstance().apply {
+    private fun newSecureDocumentBuilder(): DocumentBuilder {
+        val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = false
-            isExpandEntityReferences = false
-            isXIncludeAware = false
+            // On Android's bundled Expat/Harmony XML parser, isXIncludeAware and certain
+            // Xerces features throw UnsupportedOperationException ("Unknown version 0.0").
+            runCatching { isExpandEntityReferences = false }
+            runCatching { isXIncludeAware = false }
             runCatching { setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true) }
             runCatching { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) }
             runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
             runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
             runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
         }
+        return factory.newDocumentBuilder().apply {
+            // Always block external entity resolution even if the platform parser ignores setFeature.
+            setEntityResolver { _, _ -> InputSource(StringReader("")) }
+        }
+    }
+
+    internal fun parseCsv(bytes: ByteArray): List<List<String>> {
+        var text = String(bytes, Charsets.UTF_8)
+        if (text.startsWith("\uFEFF")) {
+            text = text.substring(1)
+        }
+        val rows = ArrayList<List<String>>()
+        var currentRow = ArrayList<String>()
+        val currentField = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < text.length) {
+            val ch = text[i]
+            when {
+                inQuotes -> {
+                    if (ch == '"') {
+                        if (i + 1 < text.length && text[i + 1] == '"') {
+                            currentField.append('"')
+                            i++
+                        } else {
+                            inQuotes = false
+                        }
+                    } else {
+                        currentField.append(ch)
+                    }
+                }
+                ch == '"' -> inQuotes = true
+                ch == ',' -> {
+                    currentRow.add(currentField.toString())
+                    currentField.setLength(0)
+                }
+                ch == '\r' -> {
+                    currentRow.add(currentField.toString())
+                    currentField.setLength(0)
+                    if (currentRow.any { it.isNotBlank() }) rows.add(currentRow)
+                    currentRow = ArrayList()
+                    if (i + 1 < text.length && text[i + 1] == '\n') i++
+                    if (rows.size >= MAX_ROWS) break
+                }
+                ch == '\n' -> {
+                    currentRow.add(currentField.toString())
+                    currentField.setLength(0)
+                    if (currentRow.any { it.isNotBlank() }) rows.add(currentRow)
+                    currentRow = ArrayList()
+                    if (rows.size >= MAX_ROWS) break
+                }
+                else -> currentField.append(ch)
+            }
+            i++
+        }
+        if ((currentField.isNotEmpty() || currentRow.isNotEmpty()) && rows.size < MAX_ROWS) {
+            currentRow.add(currentField.toString())
+            if (currentRow.any { it.isNotBlank() }) rows.add(currentRow)
+        }
+        return rows
     }
 
     private fun parseSharedStrings(bytes: ByteArray): List<String> {
-        val doc = secureDocumentBuilderFactory().newDocumentBuilder().parse(bytes.inputStream())
+        val doc = newSecureDocumentBuilder().parse(bytes.inputStream())
         val siNodes = doc.getElementsByTagName("si")
         val result = ArrayList<String>(siNodes.length)
         for (i in 0 until siNodes.length) {
@@ -146,7 +227,7 @@ object XlsxCodec {
     }
 
     private fun parseSheet(bytes: ByteArray, sharedStrings: List<String>): List<List<String>> {
-        val doc = secureDocumentBuilderFactory().newDocumentBuilder().parse(bytes.inputStream())
+        val doc = newSecureDocumentBuilder().parse(bytes.inputStream())
         val rowNodes = doc.getElementsByTagName("row")
         val rows = ArrayList<List<String>>()
         val limit = minOf(rowNodes.length, MAX_ROWS)
