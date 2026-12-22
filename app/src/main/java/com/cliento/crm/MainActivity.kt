@@ -1,5 +1,6 @@
 package com.cliento.crm
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -29,6 +30,18 @@ class MainActivity : AppCompatActivity() {
     private var isUnlocked by mutableStateOf(false)
     private var lockError by mutableStateOf<String?>(null)
     private var isAuthenticating by mutableStateOf(false)
+    private var sharedSmsText by mutableStateOf<String?>(null)
+
+    private fun extractSharedText(intent: Intent?): String? {
+        return if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            intent.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+        } else null
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        extractSharedText(intent)?.let { sharedSmsText = it }
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -44,6 +57,8 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState != null) {
             isUnlocked = savedInstanceState.getBoolean(KEY_IS_UNLOCKED, false)
             isAuthenticating = savedInstanceState.getBoolean(KEY_IS_AUTHENTICATING, false)
+        } else {
+            sharedSmsText = extractSharedText(intent)
         }
 
         lifecycle.addObserver(
@@ -98,6 +113,8 @@ class MainActivity : AppCompatActivity() {
                 isLocked = showLock,
                 lockError = lockError,
                 onUnlockClick = { triggerAuth() },
+                sharedSmsText = sharedSmsText,
+                onSharedTextConsumed = { sharedSmsText = null },
                 onToggleAppLock = { enable ->
                     if (!enable) {
                         viewModel.setAppLockEnabled(false)

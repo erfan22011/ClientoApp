@@ -100,6 +100,8 @@ fun ClientoAppRoot(
     isLocked: Boolean = false,
     lockError: String? = null,
     onUnlockClick: () -> Unit = {},
+    sharedSmsText: String? = null,
+    onSharedTextConsumed: () -> Unit = {},
     onToggleAppLock: (Boolean) -> Unit = {}
 ) {
     val prefs by viewModel.preferences.collectAsState()
@@ -119,6 +121,8 @@ fun ClientoAppRoot(
             } else {
                 ClientoMainScaffold(
                     viewModel = viewModel,
+                    sharedSmsText = sharedSmsText,
+                    onSharedTextConsumed = onSharedTextConsumed,
                     onToggleAppLock = onToggleAppLock
                 )
             }
@@ -129,6 +133,8 @@ fun ClientoAppRoot(
 @Composable
 private fun ClientoMainScaffold(
     viewModel: MainViewModel,
+    sharedSmsText: String?,
+    onSharedTextConsumed: () -> Unit,
     onToggleAppLock: (Boolean) -> Unit
 ) {
     val s = LocalStrings.current
@@ -157,6 +163,15 @@ private fun ClientoMainScaffold(
     var smsInitialTab by rememberSaveable { mutableIntStateOf(0) }
     var pendingExportSelected by rememberSaveable { mutableStateOf(false) }
     var showSmsInboxSearch by rememberSaveable { mutableStateOf(false) }
+    var pendingSharedSmsText by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(sharedSmsText) {
+        if (!sharedSmsText.isNullOrBlank()) {
+            pendingSharedSmsText = sharedSmsText
+            showSmsInboxSearch = true
+            onSharedTextConsumed()
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
@@ -517,9 +532,14 @@ private fun ClientoMainScaffold(
 
     if (showSmsInboxSearch) {
         SmsInboxSearchDialog(
-            onDismiss = { showSmsInboxSearch = false },
+            initialSharedText = pendingSharedSmsText,
+            onDismiss = {
+                showSmsInboxSearch = false
+                pendingSharedSmsText = ""
+            },
             onSelectMatch = { phone, sub ->
                 showSmsInboxSearch = false
+                pendingSharedSmsText = ""
                 navController.navigate(Routes.customerNewRoute(phone = phone, sub = sub))
             }
         )
