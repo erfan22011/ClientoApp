@@ -111,9 +111,9 @@ object CustomerExcelMapper {
             val tags = splitList(tagsRaw)
 
             val error = when {
-                name.isBlank() -> "Name is required / نام الزامی است"
                 phoneRaw.isBlank() -> "Phone is required / شماره الزامی است"
                 !PhoneNormalizer.isValid(phoneRaw) -> "Invalid phone / شماره نامعتبر"
+                subscription.isBlank() -> "Subscription is required / نام اشتراک الزامی است"
                 parsedAmount == null -> "Invalid amount / مبلغ نامعتبر"
                 normalizedPhone in seenPhones -> "Duplicate in file / شماره تکراری در فایل"
                 else -> null

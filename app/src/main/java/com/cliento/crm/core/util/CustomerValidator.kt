@@ -1,7 +1,7 @@
 package com.cliento.crm.core.util
 
 enum class ValidationError {
-    NAME_REQUIRED,
+    SUBSCRIPTION_REQUIRED,
     PHONE_REQUIRED,
     PHONE_INVALID,
     PHONE_DUPLICATE,
@@ -11,14 +11,14 @@ enum class ValidationError {
 object CustomerValidator {
 
     fun validate(
-        fullName: String,
+        subscriptionName: String,
         phoneNumber: String,
         purchaseAmountRaw: String,
         isDuplicatePhone: Boolean = false
     ): List<ValidationError> {
         val errors = mutableListOf<ValidationError>()
-        if (fullName.trim().isEmpty()) {
-            errors.add(ValidationError.NAME_REQUIRED)
+        if (subscriptionName.trim().isEmpty()) {
+            errors.add(ValidationError.SUBSCRIPTION_REQUIRED)
         }
         if (phoneNumber.trim().isEmpty()) {
             errors.add(ValidationError.PHONE_REQUIRED)

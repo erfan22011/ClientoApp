@@ -60,18 +60,27 @@ jobs:
           CLIENTO_KEY_PASSWORD: ${{ secrets.CLIENTO_KEY_PASSWORD }}
         run: gradle assembleRelease --stacktrace
 
+      - name: Prepare Universal APK filenames
+        run: |
+          mkdir -p dist
+          RELEASE_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
+          DEBUG_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          test -n "$RELEASE_APK" && cp "$RELEASE_APK" "dist/Cliento-universal-release.apk"
+          test -n "$DEBUG_APK" && cp "$DEBUG_APK" "dist/Cliento-universal-debug.apk"
+          ls -lh dist/
+
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Cliento-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: Cliento-universal-debug-apk
+          path: dist/Cliento-universal-debug.apk
           if-no-files-found: error
 
       - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Cliento-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: Cliento-universal-release-apk
+          path: dist/Cliento-universal-release.apk
           if-no-files-found: error
 
       - name: Upload Test & Lint reports
@@ -89,7 +98,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: Cliento ${{ github.ref_name }} (Universal)
           files: |
-            app/build/outputs/apk/release/*.apk
-            app/build/outputs/apk/debug/*.apk
+            dist/Cliento-universal-release.apk
+            dist/Cliento-universal-debug.apk
           generate_release_notes: true

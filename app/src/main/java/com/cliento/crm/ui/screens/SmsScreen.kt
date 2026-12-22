@@ -21,8 +21,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -41,6 +43,7 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,16 +52,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.cliento.crm.core.util.DigitUtils
 import com.cliento.crm.core.util.PhoneNormalizer
+import com.cliento.crm.data.local.CustomerEntity
 import com.cliento.crm.data.local.CustomerWithRelations
 import com.cliento.crm.data.local.GroupWithCount
 import com.cliento.crm.data.local.PurchaseStatus
 import com.cliento.crm.data.local.SmsTemplateEntity
 import com.cliento.crm.ui.MainViewModel
 import com.cliento.crm.ui.i18n.LocalStrings
+import kotlinx.coroutines.delay
 
 @Composable
 fun SmsScreen(
@@ -73,16 +79,45 @@ fun SmsScreen(
     onConfirmSent: (Collection<Long>, String) -> Unit,
     onSaveTemplate: (id: Long?, title: String, body: String) -> Unit,
     onDeleteTemplate: (SmsTemplateEntity) -> Unit,
+    onSearchCustomers: suspend (String) -> List<CustomerEntity>,
     onNotify: (String) -> Unit
 ) {
     val s = LocalStrings.current
     val context = LocalContext.current
     var tab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
-    var singlePhone by remember { mutableStateOf("") }
+    var recipientInput by remember { mutableStateOf("") }
+    var resolvedCustomer by remember { mutableStateOf<CustomerEntity?>(null) }
+    var searchMatches by remember { mutableStateOf<List<CustomerEntity>>(emptyList()) }
     var messageBody by remember { mutableStateOf("") }
     var confirmedIds by remember(bulkRecipients) { mutableStateOf<Set<Long>>(emptySet()) }
     var showTemplateDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(recipientInput) {
+        val raw = recipientInput.trim()
+        if (raw.isEmpty()) {
+            searchMatches = emptyList()
+            resolvedCustomer = null
+            return@LaunchedEffect
+        }
+        // If user already selected this exact customer's phone, keep it.
+        if (resolvedCustomer?.phoneNumber == raw || resolvedCustomer?.subscriptionName == raw) {
+            return@LaunchedEffect
+        }
+        resolvedCustomer = null
+        delay(180)
+        val matches = onSearchCustomers(raw)
+        searchMatches = matches
+        val normQuery = DigitUtils.normalizeForSearch(raw)
+        val exactMatch = matches.firstOrNull {
+            it.normalizedSubscription == normQuery || it.normalizedPhone == PhoneNormalizer.normalize(raw)
+        }
+        if (exactMatch != null) {
+            resolvedCustomer = exactMatch
+        } else if (matches.size == 1 && !PhoneNormalizer.isValid(raw)) {
+            resolvedCustomer = matches.first()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -121,14 +156,101 @@ fun SmsScreen(
                 0 -> {
                     item {
                         OutlinedTextField(
-                            value = singlePhone,
-                            onValueChange = { singlePhone = it },
+                            value = recipientInput,
+                            onValueChange = { recipientInput = it },
                             label = { Text(s.recipientPhone) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                            placeholder = { Text(s.recipientLookupHint) },
+                            leadingIcon = { Icon(Icons.Rounded.PersonSearch, null) },
+                            trailingIcon = {
+                                if (recipientInput.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = {
+                                            recipientInput = ""
+                                            resolvedCustomer = null
+                                            searchMatches = emptyList()
+                                        }
+                                    ) {
+                                        Icon(Icons.Rounded.Close, contentDescription = s.clear)
+                                    }
+                                }
+                            },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
+                    }
+                    resolvedCustomer?.let { match ->
+                        item {
+                            val label = listOf(match.subscriptionName, match.fullName)
+                                .filter { it.isNotBlank() }
+                                .joinToString(" • ")
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.CheckCircle,
+                                        null,
+                                        tint = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = s.matchedCustomerLabel(label),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                        Text(
+                                            text = PhoneNormalizer.formatForDisplay(match.phoneNumber, s.isPersian),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (searchMatches.isNotEmpty() && resolvedCustomer == null) {
+                        item {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                searchMatches.take(5).forEach { candidate ->
+                                    val title = candidate.subscriptionName.ifBlank { candidate.fullName }
+                                    Card(
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                                        onClick = {
+                                            resolvedCustomer = candidate
+                                            recipientInput = candidate.phoneNumber
+                                            searchMatches = emptyList()
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                                if (candidate.fullName.isNotBlank() && candidate.subscriptionName.isNotBlank()) {
+                                                    Text(candidate.fullName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                }
+                                            }
+                                            Text(
+                                                text = PhoneNormalizer.formatForDisplay(candidate.phoneNumber, s.isPersian),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     if (templates.isNotEmpty()) {
                         item {
@@ -161,13 +283,24 @@ fun SmsScreen(
                     item {
                         Button(
                             onClick = {
-                                if (!PhoneNormalizer.isValid(singlePhone)) {
-                                    onNotify(s.errPhoneInvalid)
+                                val targetPhone = resolvedCustomer?.phoneNumber ?: recipientInput
+                                if (!PhoneNormalizer.isValid(targetPhone)) {
+                                    val err = if (recipientInput.isNotBlank() && searchMatches.isEmpty()) {
+                                        s.noMatchingCustomer
+                                    } else {
+                                        s.errPhoneInvalid
+                                    }
+                                    onNotify(err)
                                     return@Button
                                 }
-                                val ok = MainViewModel.openSmsComposer(context, singlePhone, messageBody)
+                                val displayName = resolvedCustomer?.fullName?.ifBlank { resolvedCustomer?.subscriptionName.orEmpty() }.orEmpty()
+                                val subName = resolvedCustomer?.subscriptionName.orEmpty()
+                                val personalized = messageBody
+                                    .replace("{name}", displayName)
+                                    .replace("{subscription}", subName)
+                                val ok = MainViewModel.openSmsComposer(context, targetPhone, personalized)
                                 if (ok) {
-                                    onRecordPrepared(1, "Single SMS opened for ${PhoneNormalizer.normalize(singlePhone)}")
+                                    onRecordPrepared(1, "Single SMS opened for ${PhoneNormalizer.normalize(targetPhone)}")
                                 } else {
                                     onNotify(s.noSmsAppError)
                                 }
@@ -279,9 +412,10 @@ fun SmsScreen(
                         }
                         items(bulkRecipients, key = { "sms_${it.customer.id}" }) { item ->
                             val c = item.customer
+                            val displayName = c.fullName.ifBlank { c.subscriptionName }
                             val isConfirmed = c.id in confirmedIds
                             val personalized = messageBody
-                                .replace("{name}", c.fullName)
+                                .replace("{name}", displayName)
                                 .replace("{subscription}", c.subscriptionName)
 
                             Card(
@@ -295,7 +429,7 @@ fun SmsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(c.fullName, style = MaterialTheme.typography.titleSmall)
+                                        Text(displayName, style = MaterialTheme.typography.titleSmall)
                                         Text(
                                             PhoneNormalizer.formatForDisplay(c.phoneNumber, s.isPersian),
                                             style = MaterialTheme.typography.bodySmall,

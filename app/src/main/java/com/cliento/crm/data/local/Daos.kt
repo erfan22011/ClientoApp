@@ -56,6 +56,25 @@ interface CustomerDao {
     @Query("SELECT DISTINCT subscription_name FROM customers WHERE is_deleted = 0 AND subscription_name != '' ORDER BY subscription_name ASC")
     fun observeSubscriptionNames(): Flow<List<String>>
 
+    @Query(
+        """
+        SELECT * FROM customers
+        WHERE is_deleted = 0
+          AND (
+              normalized_subscription LIKE '%' || :normQuery || '%'
+              OR normalized_name LIKE '%' || :normQuery || '%'
+              OR normalized_phone LIKE '%' || :normQuery || '%'
+          )
+        ORDER BY
+          CASE WHEN normalized_subscription = :normQuery THEN 0
+               WHEN normalized_subscription LIKE :normQuery || '%' THEN 1
+               ELSE 2 END,
+          updated_at DESC
+        LIMIT 8
+        """
+    )
+    suspend fun searchForSmsRecipient(normQuery: String): List<CustomerEntity>
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(customer: CustomerEntity): Long
 

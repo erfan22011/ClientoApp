@@ -1,5 +1,6 @@
 package com.cliento.crm.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -34,6 +35,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Sms
@@ -111,6 +113,7 @@ fun CustomersScreen(
     onToggleSelect: (Long) -> Unit,
     onClearSelection: () -> Unit,
     onAddCustomer: () -> Unit,
+    onFindFromSms: () -> Unit,
     onOpenDetail: (Long) -> Unit,
     onEditCustomer: (Long) -> Unit,
     onQuickSms: (CustomerWithRelations) -> Unit,
@@ -283,6 +286,12 @@ fun CustomersScreen(
                                 selected = filter.onlyDeleted,
                                 onClick = { onUpdateFilter { it.copy(onlyDeleted = !it.onlyDeleted) } },
                                 label = { Text(if (filter.onlyDeleted) s.trash else s.activeCustomers) }
+                            )
+                            FilterChip(
+                                selected = false,
+                                onClick = onFindFromSms,
+                                label = { Text(s.smsInboxQuickAction) },
+                                leadingIcon = { Icon(Icons.Rounded.ManageSearch, null, modifier = Modifier.size(18.dp)) }
                             )
                             FilterChip(
                                 selected = false,
@@ -509,11 +518,17 @@ private fun ModernCustomerCard(
 ) {
     val s = LocalStrings.current
     val c = item.customer
+    val displayTitle = c.fullName.ifBlank { c.subscriptionName }
     val isPurchased = c.purchaseStatus == PurchaseStatus.PURCHASED
     val statusColor = if (isPurchased) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
 
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isSelected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+        ),
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
             else MaterialTheme.colorScheme.surface
@@ -529,14 +544,15 @@ private fun ModernCustomerCard(
                 } else {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(42.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = c.fullName.trim().take(1).ifEmpty { "?" },
+                            text = displayTitle.trim().take(1).ifEmpty { "?" },
                             style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
@@ -544,7 +560,7 @@ private fun ModernCustomerCard(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = c.fullName,
+                        text = displayTitle,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -642,6 +658,7 @@ private fun CompactCustomerRow(
 ) {
     val s = LocalStrings.current
     val c = item.customer
+    val displayTitle = c.fullName.ifBlank { c.subscriptionName }
     val isPurchased = c.purchaseStatus == PurchaseStatus.PURCHASED
     val dotColor = if (isPurchased) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
 
@@ -669,7 +686,7 @@ private fun CompactCustomerRow(
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = c.fullName,
+                text = displayTitle,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,

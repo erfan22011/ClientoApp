@@ -1,5 +1,6 @@
 package com.cliento.crm.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Schedule
@@ -42,6 +44,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +67,7 @@ fun DashboardScreen(
     recentLogs: List<OperationLogEntity>,
     currency: CurrencyUnit,
     onAddCustomer: () -> Unit,
+    onFindFromSms: () -> Unit,
     onImportExcel: () -> Unit,
     onExportExcel: () -> Unit,
     onOpenSms: () -> Unit,
@@ -87,13 +91,21 @@ fun DashboardScreen(
     ) {
         // Header Brand Card
         item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.secondary
+                            )
+                        )
+                    )
             ) {
                 Row(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -101,27 +113,37 @@ fun DashboardScreen(
                         Text(
                             text = s.appBrand,
                             style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = s.offlineBadge,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
-                            )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = s.offlineBadge,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
                         }
                     }
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.25f))
                     ) {
                         Column(
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -130,12 +152,13 @@ fun DashboardScreen(
                             Text(
                                 text = conversionPercent,
                                 style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onPrimary
                             )
                             Text(
                                 text = s.conversionRate,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
                             )
                         }
                     }
@@ -229,7 +252,7 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 QuickActionChip(s.addCustomer, Icons.Rounded.Add, Modifier.weight(1f), onAddCustomer)
-                QuickActionChip(s.sendSms, Icons.Rounded.Sms, Modifier.weight(1f), onOpenSms)
+                QuickActionChip(s.smsInboxQuickAction, Icons.Rounded.ManageSearch, Modifier.weight(1f), onFindFromSms)
             }
             Spacer(modifier = Modifier.height(8.dp))
             Row(
@@ -239,6 +262,8 @@ fun DashboardScreen(
                 QuickActionChip(s.importExcel, Icons.Rounded.Upload, Modifier.weight(1f), onImportExcel)
                 QuickActionChip(s.exportExcel, Icons.Rounded.Download, Modifier.weight(1f), onExportExcel)
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            QuickActionChip(s.sendSms, Icons.Rounded.Sms, Modifier.fillMaxWidth(), onOpenSms)
         }
 
         // Group Statistics
@@ -390,6 +415,7 @@ private fun KpiCard(
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(14.dp)) {

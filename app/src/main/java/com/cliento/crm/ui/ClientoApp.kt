@@ -66,10 +66,13 @@ import com.cliento.crm.ui.screens.CustomerEditorScreen
 import com.cliento.crm.ui.screens.CustomersScreen
 import com.cliento.crm.ui.screens.DashboardScreen
 import com.cliento.crm.ui.screens.GroupsScreen
+import com.cliento.crm.ui.screens.LockScreen
 import com.cliento.crm.ui.screens.OperationHistoryScreen
 import com.cliento.crm.ui.screens.SettingsScreen
+import com.cliento.crm.ui.screens.SmsInboxSearchDialog
 import com.cliento.crm.ui.screens.SmsScreen
 import com.cliento.crm.ui.theme.ClientoTheme
+import android.net.Uri
 
 private object Routes {
     const val DASHBOARD = "dashboard"
@@ -78,15 +81,27 @@ private object Routes {
     const val SMS = "sms"
     const val SETTINGS = "settings"
     const val HISTORY = "history"
-    const val CUSTOMER_NEW = "customer/new"
+    const val CUSTOMER_NEW = "customer/new?phone={phone}&sub={sub}"
     const val CUSTOMER_EDIT = "customer/edit/{id}"
     const val CUSTOMER_DETAIL = "customer/detail/{id}"
+
+    fun customerNewRoute(phone: String = "", sub: String = ""): String {
+        val encPhone = Uri.encode(phone)
+        val encSub = Uri.encode(sub)
+        return "customer/new?phone=$encPhone&sub=$encSub"
+    }
 }
 
 private data class NavTab(val route: String, val icon: ImageVector, val label: String)
 
 @Composable
-fun ClientoAppRoot(viewModel: MainViewModel) {
+fun ClientoAppRoot(
+    viewModel: MainViewModel,
+    isLocked: Boolean = false,
+    lockError: String? = null,
+    onUnlockClick: () -> Unit = {},
+    onToggleAppLock: (Boolean) -> Unit = {}
+) {
     val prefs by viewModel.preferences.collectAsState()
     val strings = remember(prefs.language) { stringsFor(prefs.language) }
     val layoutDirection = if (strings.isPersian) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -96,13 +111,26 @@ fun ClientoAppRoot(viewModel: MainViewModel) {
             LocalStrings provides strings,
             LocalLayoutDirection provides layoutDirection
         ) {
-            ClientoMainScaffold(viewModel = viewModel)
+            if (isLocked) {
+                LockScreen(
+                    errorMessage = lockError,
+                    onUnlockClick = onUnlockClick
+                )
+            } else {
+                ClientoMainScaffold(
+                    viewModel = viewModel,
+                    onToggleAppLock = onToggleAppLock
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun ClientoMainScaffold(viewModel: MainViewModel) {
+private fun ClientoMainScaffold(
+    viewModel: MainViewModel,
+    onToggleAppLock: (Boolean) -> Unit
+) {
     val s = LocalStrings.current
     val context = LocalContext.current
     val navController = rememberNavController()
@@ -128,6 +156,7 @@ private fun ClientoMainScaffold(viewModel: MainViewModel) {
 
     var smsInitialTab by rememberSaveable { mutableIntStateOf(0) }
     var pendingExportSelected by rememberSaveable { mutableStateOf(false) }
+    var showSmsInboxSearch by rememberSaveable { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
@@ -221,7 +250,8 @@ private fun ClientoMainScaffold(viewModel: MainViewModel) {
                         groups = groups,
                         recentLogs = recentLogs,
                         currency = prefs.currency,
-                        onAddCustomer = { navController.navigate(Routes.CUSTOMER_NEW) },
+                        onAddCustomer = { navController.navigate(Routes.customerNewRoute()) },
+                        onFindFromSms = { showSmsInboxSearch = true },
                         onImportExcel = {
                             importExcelLauncher.launch(
                                 arrayOf(
@@ -275,13 +305,15 @@ private fun ClientoMainScaffold(viewModel: MainViewModel) {
                         },
                         onToggleSelect = viewModel::toggleSelection,
                         onClearSelection = viewModel::clearSelection,
-                        onAddCustomer = { navController.navigate(Routes.CUSTOMER_NEW) },
+                        onAddCustomer = { navController.navigate(Routes.customerNewRoute()) },
+                        onFindFromSms = { showSmsInboxSearch = true },
                         onOpenDetail = { id -> navController.navigate("customer/detail/$id") },
                         onEditCustomer = { id -> navController.navigate("customer/edit/$id") },
                         onQuickSms = { item ->
+                            val label = item.customer.fullName.ifBlank { item.customer.subscriptionName }
                             val ok = MainViewModel.openSmsComposer(context, item.customer.phoneNumber, "")
                             if (ok) {
-                                viewModel.recordSmsPrepared(1, "Quick SMS for ${item.customer.fullName}")
+                                viewModel.recordSmsPrepared(1, "Quick SMS for $label")
                             } else {
                                 viewModel.emitMessage(s.noSmsAppError)
                             }
@@ -360,6 +392,7 @@ private fun ClientoMainScaffold(viewModel: MainViewModel) {
                         onConfirmSent = viewModel::confirmSmsSent,
                         onSaveTemplate = viewModel::saveTemplate,
                         onDeleteTemplate = viewModel::deleteTemplate,
+                        onSearchCustomers = { q -> viewModel.repository.searchCustomersForSms(q) },
                         onNotify = viewModel::emitMessage
                     )
                 }
@@ -371,6 +404,7 @@ private fun ClientoMainScaffold(viewModel: MainViewModel) {
                         onSetTheme = viewModel::setThemeMode,
                         onSetCurrency = viewModel::setCurrency,
                         onSetViewMode = viewModel::setViewMode,
+                        onToggleAppLock = onToggleAppLock,
                         onImportExcel = {
                             importExcelLauncher.launch(
                                 arrayOf(
@@ -404,9 +438,19 @@ private fun ClientoMainScaffold(viewModel: MainViewModel) {
                     )
                 }
 
-                composable(Routes.CUSTOMER_NEW) {
+                composable(
+                    route = Routes.CUSTOMER_NEW,
+                    arguments = listOf(
+                        navArgument("phone") { type = NavType.StringType; defaultValue = "" },
+                        navArgument("sub") { type = NavType.StringType; defaultValue = "" }
+                    )
+                ) { entry ->
+                    val prefillPhone = entry.arguments?.getString("phone").orEmpty()
+                    val prefillSub = entry.arguments?.getString("sub").orEmpty()
                     CustomerEditorScreen(
                         customerId = null,
+                        initialPhone = prefillPhone,
+                        initialSubscription = prefillSub,
                         repository = viewModel.repository,
                         groups = groups,
                         tags = tags,
@@ -450,9 +494,10 @@ private fun ClientoMainScaffold(viewModel: MainViewModel) {
                         onBack = { navController.popBackStack() },
                         onEdit = { cid -> navController.navigate("customer/edit/$cid") },
                         onSendSms = { item ->
+                            val label = item.customer.fullName.ifBlank { item.customer.subscriptionName }
                             val ok = MainViewModel.openSmsComposer(context, item.customer.phoneNumber, "")
                             if (ok) {
-                                viewModel.recordSmsPrepared(1, "SMS opened for ${item.customer.fullName}")
+                                viewModel.recordSmsPrepared(1, "SMS opened for $label")
                             } else {
                                 viewModel.emitMessage(s.noSmsAppError)
                             }
@@ -468,6 +513,16 @@ private fun ClientoMainScaffold(viewModel: MainViewModel) {
                 }
             }
         }
+    }
+
+    if (showSmsInboxSearch) {
+        SmsInboxSearchDialog(
+            onDismiss = { showSmsInboxSearch = false },
+            onSelectMatch = { phone, sub ->
+                showSmsInboxSearch = false
+                navController.navigate(Routes.customerNewRoute(phone = phone, sub = sub))
+            }
+        )
     }
 
     // Excel Import Preview Dialog

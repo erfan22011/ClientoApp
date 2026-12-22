@@ -56,11 +56,22 @@ class MainViewModel(
     private val prefsRepository: PreferencesRepository
 ) : ViewModel() {
 
+    private val _preferencesLoaded = MutableStateFlow(false)
+    val preferencesLoaded: StateFlow<Boolean> = _preferencesLoaded.asStateFlow()
+
     val preferences: StateFlow<UserPreferences> = prefsRepository.preferences.stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,
         initialValue = UserPreferences()
     )
+
+    init {
+        viewModelScope.launch {
+            prefsRepository.preferences.collect {
+                _preferencesLoaded.value = true
+            }
+        }
+    }
 
     val dashboardStats: StateFlow<DashboardStats> = repository.observeDashboardStats().stateIn(
         scope = viewModelScope,
@@ -198,6 +209,10 @@ class MainViewModel(
 
     fun setCurrency(currency: CurrencyUnit) = viewModelScope.launch {
         prefsRepository.setCurrency(currency)
+    }
+
+    fun setAppLockEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefsRepository.setAppLockEnabled(enabled)
     }
 
     // ---- Customer Operations ----

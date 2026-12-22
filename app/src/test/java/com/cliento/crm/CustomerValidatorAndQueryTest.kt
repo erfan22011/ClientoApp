@@ -15,15 +15,21 @@ class CustomerValidatorAndQueryTest {
     @Test
     fun detectsValidationErrors() {
         val errs = CustomerValidator.validate("", "12", "-5")
-        assertTrue(ValidationError.NAME_REQUIRED in errs)
+        assertTrue(ValidationError.SUBSCRIPTION_REQUIRED in errs)
         assertTrue(ValidationError.PHONE_INVALID in errs)
         assertTrue(ValidationError.INVALID_AMOUNT in errs)
     }
 
     @Test
     fun detectsDuplicatePhone() {
-        val errs = CustomerValidator.validate("Ali", "09123456789", "1000", isDuplicatePhone = true)
+        val errs = CustomerValidator.validate("VIP Plan", "09123456789", "1000", isDuplicatePhone = true)
         assertEquals(listOf(ValidationError.PHONE_DUPLICATE), errs)
+    }
+
+    @Test
+    fun allowsValidSubscriptionAndPhoneWithoutName() {
+        val errs = CustomerValidator.validate("Pro-1405", "۰۹۱۲۳۴۵۶۷۸۹", "250000")
+        assertTrue(errs.isEmpty())
     }
 
     @Test

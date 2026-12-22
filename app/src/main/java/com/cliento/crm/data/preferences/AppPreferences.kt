@@ -3,6 +3,7 @@ package com.cliento.crm.data.preferences
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -44,7 +45,8 @@ data class UserPreferences(
     val language: AppLanguage = AppLanguage.PERSIAN,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val viewMode: CustomerViewMode = CustomerViewMode.MODERN_CARDS,
-    val currency: CurrencyUnit = CurrencyUnit.TOMAN
+    val currency: CurrencyUnit = CurrencyUnit.TOMAN,
+    val appLockEnabled: Boolean = false
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -54,6 +56,7 @@ class PreferencesRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val VIEW_MODE = stringPreferencesKey("view_mode")
         val CURRENCY = stringPreferencesKey("currency")
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
     }
 
     val preferences: Flow<UserPreferences> = context.dataStore.data
@@ -73,7 +76,8 @@ class PreferencesRepository(private val context: Context) {
                 viewMode = prefs[Keys.VIEW_MODE]?.let { runCatching { CustomerViewMode.valueOf(it) }.getOrNull() }
                     ?: CustomerViewMode.MODERN_CARDS,
                 currency = prefs[Keys.CURRENCY]?.let { runCatching { CurrencyUnit.valueOf(it) }.getOrNull() }
-                    ?: CurrencyUnit.TOMAN
+                    ?: CurrencyUnit.TOMAN,
+                appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false
             )
         }
 
@@ -93,12 +97,17 @@ class PreferencesRepository(private val context: Context) {
         context.dataStore.edit { it[Keys.CURRENCY] = currency.name }
     }
 
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.APP_LOCK_ENABLED] = enabled }
+    }
+
     suspend fun replaceAll(prefs: UserPreferences) {
         context.dataStore.edit {
             it[Keys.LANGUAGE] = prefs.language.name
             it[Keys.THEME_MODE] = prefs.themeMode.name
             it[Keys.VIEW_MODE] = prefs.viewMode.name
             it[Keys.CURRENCY] = prefs.currency.name
+            it[Keys.APP_LOCK_ENABLED] = prefs.appLockEnabled
         }
     }
 }

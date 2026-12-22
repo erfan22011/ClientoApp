@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -53,6 +54,8 @@ import kotlinx.coroutines.launch
 @Composable
 fun CustomerEditorScreen(
     customerId: Long?,
+    initialPhone: String = "",
+    initialSubscription: String = "",
     repository: ClientoRepository,
     groups: List<GroupWithCount>,
     tags: List<TagWithCount>,
@@ -63,13 +66,13 @@ fun CustomerEditorScreen(
     val s = LocalStrings.current
     val scope = rememberCoroutineScope()
 
-    var fullName by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var subscription by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf(PurchaseStatus.NOT_PURCHASED) }
-    var amountText by remember { mutableStateOf("0") }
-    var notes by remember { mutableStateOf("") }
-    var lastMessageText by remember { mutableStateOf("") }
+    var fullName by rememberSaveable { mutableStateOf("") }
+    var phone by rememberSaveable(initialPhone) { mutableStateOf(initialPhone) }
+    var subscription by rememberSaveable(initialSubscription) { mutableStateOf(initialSubscription) }
+    var status by rememberSaveable { mutableStateOf(PurchaseStatus.NOT_PURCHASED) }
+    var amountText by rememberSaveable { mutableStateOf("0") }
+    var notes by rememberSaveable { mutableStateOf("") }
+    var lastMessageText by rememberSaveable { mutableStateOf("") }
     var selectedGroupIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var selectedTagIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var errors by remember { mutableStateOf<List<ValidationError>>(emptyList()) }
@@ -117,11 +120,11 @@ fun CustomerEditorScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             OutlinedTextField(
-                value = fullName,
-                onValueChange = { fullName = it; errors = emptyList() },
-                label = { Text(s.fullName) },
-                isError = ValidationError.NAME_REQUIRED in errors,
-                supportingText = if (ValidationError.NAME_REQUIRED in errors) { { Text(s.errNameRequired) } } else null,
+                value = subscription,
+                onValueChange = { subscription = it; errors = emptyList() },
+                label = { Text(s.subscriptionName) },
+                isError = ValidationError.SUBSCRIPTION_REQUIRED in errors,
+                supportingText = if (ValidationError.SUBSCRIPTION_REQUIRED in errors) { { Text(s.errSubscriptionRequired) } } else null,
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -146,9 +149,9 @@ fun CustomerEditorScreen(
             )
 
             OutlinedTextField(
-                value = subscription,
-                onValueChange = { subscription = it },
-                label = { Text(s.subscriptionName) },
+                value = fullName,
+                onValueChange = { fullName = it },
+                label = { Text(s.fullName) },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
@@ -240,7 +243,7 @@ fun CustomerEditorScreen(
                     if (isSaving) return@Button
                     scope.launch {
                         val isDup = repository.isPhoneTaken(phone, excludeCustomerId = customerId)
-                        val validationErrors = CustomerValidator.validate(fullName, phone, amountText, isDup)
+                        val validationErrors = CustomerValidator.validate(subscription, phone, amountText, isDup)
                         if (validationErrors.isNotEmpty()) {
                             errors = validationErrors
                             return@launch

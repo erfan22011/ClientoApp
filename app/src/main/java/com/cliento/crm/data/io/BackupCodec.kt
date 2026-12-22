@@ -90,8 +90,11 @@ object BackupCodec {
             val customerIds = mutableSetOf<Long>()
             val customerPhones = mutableSetOf<String>()
             for (c in payload.customers) {
-                if (c.fullName.isBlank() || c.normalizedPhone.isBlank()) {
-                    return BackupValidationResult.Invalid("Backup contains customer with empty name or phone.")
+                if (c.normalizedPhone.isBlank()) {
+                    return BackupValidationResult.Invalid("Backup contains customer with empty phone.")
+                }
+                if (c.fullName.isBlank() && c.subscriptionName.isBlank()) {
+                    return BackupValidationResult.Invalid("Backup contains customer with empty name and subscription.")
                 }
                 if (!customerPhones.add(c.normalizedPhone)) {
                     return BackupValidationResult.Invalid("Backup contains duplicate normalized phone: ${c.normalizedPhone}")

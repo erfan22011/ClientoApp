@@ -98,6 +98,12 @@ class ClientoRepository(
         return logDao.observeFiltered(query.trim(), type?.name)
     }
 
+    suspend fun searchCustomersForSms(rawQuery: String): List<CustomerEntity> {
+        val norm = DigitUtils.normalizeForSearch(rawQuery)
+        if (norm.isEmpty()) return emptyList()
+        return customerDao.searchForSmsRecipient(norm)
+    }
+
     suspend fun saveCustomer(
         id: Long? = null,
         fullName: String,
@@ -112,8 +118,9 @@ class ClientoRepository(
     ): Result<Long> = runCatching {
         val now = System.currentTimeMillis()
         val trimmedName = fullName.trim()
+        val trimmedSub = subscriptionName.trim()
         val normalizedPhone = PhoneNormalizer.normalize(phoneNumber)
-        require(trimmedName.isNotEmpty()) { "Name is required" }
+        require(trimmedSub.isNotEmpty()) { "Subscription name is required" }
         require(PhoneNormalizer.isValid(phoneNumber)) { "Invalid phone number" }
 
         val existingByPhone = customerDao.findByNormalizedPhone(normalizedPhone)
@@ -121,7 +128,7 @@ class ClientoRepository(
             throw IllegalStateException("DUPLICATE_PHONE")
         }
 
-        val trimmedSub = subscriptionName.trim()
+        val displayTitle = trimmedName.ifEmpty { trimmedSub }
         val trimmedNotes = notes.trim()
 
         db.withTransaction {
@@ -145,7 +152,7 @@ class ClientoRepository(
                 logDao.insert(
                     OperationLogEntity(
                         type = OperationType.CUSTOMER_CREATED,
-                        title = trimmedName,
+                        title = displayTitle,
                         details = normalizedPhone,
                         entityType = "customer",
                         entityId = newId,
@@ -174,7 +181,7 @@ class ClientoRepository(
                 logDao.insert(
                     OperationLogEntity(
                         type = OperationType.CUSTOMER_UPDATED,
-                        title = trimmedName,
+                        title = displayTitle,
                         details = normalizedPhone,
                         entityType = "customer",
                         entityId = id,

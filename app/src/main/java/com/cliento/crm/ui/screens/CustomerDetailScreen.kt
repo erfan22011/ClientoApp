@@ -121,6 +121,7 @@ fun CustomerDetailScreen(
         }
 
         val c = loaded.customer
+        val displayTitle = c.fullName.ifBlank { c.subscriptionName }
         val isPurchased = c.purchaseStatus == PurchaseStatus.PURCHASED
         val statusColor = if (isPurchased) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
 
@@ -149,13 +150,13 @@ fun CustomerDetailScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = c.fullName.trim().take(1).ifEmpty { "?" },
+                            text = displayTitle.trim().take(1).ifEmpty { "?" },
                             style = MaterialTheme.typography.headlineMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text(c.fullName, style = MaterialTheme.typography.headlineSmall)
+                    Text(displayTitle, style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(4.dp))
                     Text(
                         PhoneNormalizer.formatForDisplay(c.phoneNumber, s.isPersian),
@@ -190,7 +191,7 @@ fun CustomerDetailScreen(
                                 Text(s.sendSms)
                             }
                             FilledTonalButton(
-                                onClick = { onMarkMessageSent(c.id, "Manual log for ${c.fullName}") },
+                                onClick = { onMarkMessageSent(c.id, "Manual log for $displayTitle") },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
