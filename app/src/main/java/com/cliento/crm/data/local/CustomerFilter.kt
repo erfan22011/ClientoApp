@@ -76,7 +76,7 @@ object CustomerQueryBuilder {
             val normalizedText = DigitUtils.normalizeForSearch(trimmedQuery)
             val textLike = "%$normalizedText%"
             // Only match against normalized phone digits when the query contains NO letters.
-            // Prevents queries like "adriyan92" from stripping letters to "92" and matching unrelated phones!
+            // Prevents queries like "user92" from stripping letters to "92" and matching unrelated phones.
             val isPhoneLikeQuery = trimmedQuery.none { it.isLetter() } &&
                 PhoneNormalizer.normalize(trimmedQuery).isNotEmpty()
             val phoneLike = if (isPhoneLikeQuery) "%${PhoneNormalizer.normalize(trimmedQuery)}%" else null

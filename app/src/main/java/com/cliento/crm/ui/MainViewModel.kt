@@ -534,13 +534,16 @@ class MainViewModel(
                 data = Uri.parse("smsto:$phone")
                 putExtra("sms_body", body)
                 if (simSlot == 0 || simSlot == 1) {
-                    // Best-effort OEM extras; zero extra permissions required for Play Protect safety.
+                    // OEM-compatible 0-based slot index + 1-based simnum (never pass invalid subscription=0 subId).
+                    putExtra("com.android.phone.force.slot", true)
                     putExtra("sim_slot", simSlot)
                     putExtra("com.android.phone.extra.slot", simSlot)
                     putExtra("android.telephony.extra.SLOT_INDEX", simSlot)
+                    putExtra("slot_id", simSlot)
                     putExtra("simSlot", simSlot)
                     putExtra("slot", simSlot)
-                    putExtra("subscription", simSlot)
+                    putExtra("simId", simSlot)
+                    putExtra("simnum", simSlot + 1)
                 }
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }

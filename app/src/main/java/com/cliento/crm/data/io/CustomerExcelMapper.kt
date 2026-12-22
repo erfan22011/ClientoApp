@@ -23,6 +23,11 @@ data class ParsedImportRow(
     val tagNames: List<String>,
     val notes: String,
     val lastMessageAt: Long?,
+    val extraPhones: List<String> = emptyList(),
+    val extraSubscriptions: List<String> = emptyList(),
+    val hasDebt: Boolean = false,
+    val debtAmount: Long = 0L,
+    val debtNote: String = "",
     val isDuplicateInFile: Boolean = false,
     val isExistingInDb: Boolean = false,
     val error: String? = null
@@ -82,7 +87,7 @@ object CustomerExcelMapper {
             return ImportPreview(0, emptyList(), emptyList(), emptyList())
         }
 
-        // Skip optional branded banner row ("خروجی برنامه Cliento | کلاینتو")
+        // Skip optional branded banner row
         val firstNonBlankIdx = rawRows.indexOfFirst { row -> row.any { it.isNotBlank() } }
         if (firstNonBlankIdx == -1) {
             return ImportPreview(0, emptyList(), emptyList(), emptyList())
@@ -118,27 +123,47 @@ object CustomerExcelMapper {
 
             val name = row.getOrNull(0)?.trim().orEmpty()
             val phoneRaw = row.getOrNull(1)?.trim().orEmpty()
-            val subscription = row.getOrNull(2)?.trim().orEmpty()
+            val subscriptionRaw = row.getOrNull(2)?.trim().orEmpty()
             val statusRaw = row.getOrNull(3)?.trim().orEmpty()
             val amountRaw = row.getOrNull(4)?.trim().orEmpty()
             val groupsRaw = row.getOrNull(5)?.trim().orEmpty()
             val tagsRaw = row.getOrNull(6)?.trim().orEmpty()
             val notes = row.getOrNull(7)?.trim().orEmpty()
             val lastMsgRaw = row.getOrNull(8)?.trim().orEmpty()
+            val paymentStatusRaw = row.getOrNull(9)?.trim().orEmpty()
+            val debtAmountRaw = row.getOrNull(10)?.trim().orEmpty()
+            val debtNote = row.getOrNull(11)?.trim().orEmpty()
 
-            val normalizedPhone = PhoneNormalizer.normalize(phoneRaw)
+            // Split multi-phone values separated by '|' or newline
+            val splitPhones = splitPipeValues(phoneRaw)
+            val normalizedPhones = splitPhones.map { PhoneNormalizer.normalize(it) }.filter { it.isNotEmpty() }.distinct()
+            val primaryPhoneRaw = splitPhones.firstOrNull().orEmpty()
+            val normalizedPhone = normalizedPhones.firstOrNull().orEmpty()
+            val extraPhones = if (normalizedPhones.size > 1) normalizedPhones.drop(1) else emptyList()
+
+            // Split multi-subscription values separated by '|' or newline
+            val splitSubs = splitPipeValues(subscriptionRaw)
+                .distinctBy { DigitUtils.normalizeForSearch(it) }
+            val primarySub = splitSubs.firstOrNull().orEmpty()
+            val extraSubs = if (splitSubs.size > 1) splitSubs.drop(1) else emptyList()
+
             val parsedAmount = if (amountRaw.isBlank()) 0L else CurrencyFormatter.parseAmount(amountRaw)
             val status = parseStatus(statusRaw)
             val lastMsgAt = DateUtils.parseFlexibleDate(lastMsgRaw)
             val groups = splitList(groupsRaw)
             val tags = splitList(tagsRaw)
+            val parsedDebtAmount = if (debtAmountRaw.isBlank()) 0L else (CurrencyFormatter.parseAmount(debtAmountRaw) ?: 0L)
+            val hasDebt = parseHasDebt(paymentStatusRaw, parsedDebtAmount, debtNote)
+
+            val allPhonesValid = splitPhones.isNotEmpty() && splitPhones.all { PhoneNormalizer.isValid(it) }
+            val isDuplicateInFile = normalizedPhones.any { it in seenPhones }
 
             val error = when {
                 phoneRaw.isBlank() -> "Phone is required / شماره الزامی است"
-                !PhoneNormalizer.isValid(phoneRaw) -> "Invalid phone / شماره نامعتبر"
-                subscription.isBlank() -> "Subscription is required / نام اشتراک الزامی است"
+                !allPhonesValid -> "Invalid phone / شماره نامعتبر"
+                primarySub.isBlank() -> "Subscription is required / نام اشتراک الزامی است"
                 parsedAmount == null -> "Invalid amount / مبلغ نامعتبر"
-                normalizedPhone in seenPhones -> "Duplicate in file / شماره تکراری در فایل"
+                isDuplicateInFile -> "Duplicate in file / شماره تکراری در فایل"
                 else -> null
             }
 
@@ -147,34 +172,45 @@ object CustomerExcelMapper {
                     ParsedImportRow(
                         rowNumber = rowNumber,
                         fullName = name,
-                        phoneNumber = phoneRaw,
+                        phoneNumber = primaryPhoneRaw,
                         normalizedPhone = normalizedPhone,
-                        subscriptionName = subscription,
+                        subscriptionName = primarySub,
                         purchaseStatus = status,
                         purchaseAmount = parsedAmount ?: 0L,
                         groupNames = groups,
                         tagNames = tags,
                         notes = notes,
                         lastMessageAt = lastMsgAt,
-                        isDuplicateInFile = normalizedPhone in seenPhones,
+                        extraPhones = extraPhones,
+                        extraSubscriptions = extraSubs,
+                        hasDebt = hasDebt,
+                        debtAmount = parsedDebtAmount,
+                        debtNote = debtNote,
+                        isDuplicateInFile = isDuplicateInFile,
                         error = error
                     )
                 )
             } else {
-                seenPhones.add(normalizedPhone)
+                seenPhones.addAll(normalizedPhones)
+                val existsInDb = normalizedPhones.any { it in existingNormalizedPhones }
                 val parsed = ParsedImportRow(
                     rowNumber = rowNumber,
                     fullName = name,
                     phoneNumber = normalizedPhone,
                     normalizedPhone = normalizedPhone,
-                    subscriptionName = subscription,
+                    subscriptionName = primarySub,
                     purchaseStatus = status,
                     purchaseAmount = parsedAmount ?: 0L,
                     groupNames = groups,
                     tagNames = tags,
                     notes = notes,
                     lastMessageAt = lastMsgAt,
-                    isExistingInDb = normalizedPhone in existingNormalizedPhones
+                    extraPhones = extraPhones,
+                    extraSubscriptions = extraSubs,
+                    hasDebt = hasDebt,
+                    debtAmount = if (hasDebt) parsedDebtAmount else 0L,
+                    debtNote = if (hasDebt) debtNote else "",
+                    isExistingInDb = existsInDb
                 )
                 if (parsed.isExistingInDb) {
                     duplicatesDb.add(parsed)
@@ -201,6 +237,25 @@ object CustomerExcelMapper {
                 PurchaseStatus.PURCHASED
             else -> PurchaseStatus.NOT_PURCHASED
         }
+    }
+
+    private fun parseHasDebt(paymentStatusRaw: String, debtAmount: Long, debtNote: String): Boolean {
+        val norm = DigitUtils.normalizeForSearch(paymentStatusRaw)
+        if (norm.contains("بدهی") || norm.contains("پرداخت نشده") || norm.contains("unpaid") || norm.contains("debt")) {
+            return true
+        }
+        if (norm.contains("تسویه") || norm.contains("paid")) {
+            return false
+        }
+        return debtAmount > 0L || debtNote.isNotBlank()
+    }
+
+    private fun splitPipeValues(raw: String): List<String> {
+        if (raw.isBlank()) return emptyList()
+        return raw.split('|', '\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
     }
 
     private fun splitList(raw: String): List<String> {

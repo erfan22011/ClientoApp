@@ -167,11 +167,12 @@ interface CustomerDao {
         SELECT
             COUNT(CASE WHEN is_deleted = 0 THEN 1 END) AS totalCustomers,
             (
-                COUNT(CASE WHEN is_deleted = 0 AND subscription_name != '' THEN 1 END) +
+                COALESCE(SUM(CASE WHEN is_deleted = 0 AND subscription_name != '' THEN (LENGTH(subscription_name) - LENGTH(REPLACE(subscription_name, '|', '')) + 1) ELSE 0 END), 0) +
                 (
-                    SELECT COUNT(*) FROM customer_subscriptions cs
+                    SELECT COALESCE(SUM(CASE WHEN cs.subscription_name != '' THEN (LENGTH(cs.subscription_name) - LENGTH(REPLACE(cs.subscription_name, '|', '')) + 1) ELSE 0 END), 0)
+                    FROM customer_subscriptions cs
                     INNER JOIN customers c2 ON c2.id = cs.customer_id
-                    WHERE c2.is_deleted = 0 AND cs.subscription_name != ''
+                    WHERE c2.is_deleted = 0
                 )
             ) AS totalSubscriptions,
             COUNT(CASE WHEN is_deleted = 0 AND purchase_status = 'PURCHASED' THEN 1 END) AS purchasedCount,

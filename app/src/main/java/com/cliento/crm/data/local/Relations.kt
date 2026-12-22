@@ -39,12 +39,14 @@ data class CustomerWithRelations(
 ) {
     val allPhones: List<String>
         get() = (listOf(customer.phoneNumber) + extraPhones.map { it.phoneNumber })
+            .flatMap { it.split('|', '\n') }
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
 
     val allSubscriptions: List<String>
         get() = (listOf(customer.subscriptionName) + extraSubscriptions.map { it.subscriptionName })
+            .flatMap { it.split('|', '\n') }
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()

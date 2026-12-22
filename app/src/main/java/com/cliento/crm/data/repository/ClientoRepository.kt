@@ -707,9 +707,34 @@ class ClientoRepository(
                     normalizedNotes = DigitUtils.normalizeForSearch(row.notes),
                     lastMessageAt = row.lastMessageAt,
                     createdAt = now,
-                    updatedAt = now
+                    updatedAt = now,
+                    hasDebt = row.hasDebt,
+                    debtAmount = if (row.hasDebt) row.debtAmount.coerceAtLeast(0L) else 0L,
+                    debtNote = if (row.hasDebt) row.debtNote.trim() else ""
                 )
                 val cid = customerDao.insert(entity)
+                if (row.extraPhones.isNotEmpty()) {
+                    customerDao.insertExtraPhonesReplace(
+                        row.extraPhones.map { ep ->
+                            CustomerPhoneEntity(
+                                customerId = cid,
+                                phoneNumber = ep,
+                                normalizedPhone = ep
+                            )
+                        }
+                    )
+                }
+                if (row.extraSubscriptions.isNotEmpty()) {
+                    customerDao.insertExtraSubscriptionsReplace(
+                        row.extraSubscriptions.map { es ->
+                            CustomerSubscriptionEntity(
+                                customerId = cid,
+                                subscriptionName = es,
+                                normalizedSubscription = DigitUtils.normalizeForSearch(es)
+                            )
+                        }
+                    )
+                }
                 if (row.groupNames.isNotEmpty()) {
                     groupDao.addRefs(row.groupNames.map { CustomerGroupCrossRef(cid, ensureGroupId(it)) })
                 }
@@ -725,6 +750,12 @@ class ClientoRepository(
                     continue
                 }
                 val existing = customerDao.findByNormalizedPhone(row.normalizedPhone)
+                    ?: row.extraPhones.firstNotNullOfOrNull { ep ->
+                        customerDao.findByNormalizedPhone(ep)
+                            ?: customerDao.findExtraPhoneByNormalized(ep)?.let {
+                                customerDao.getCustomerById(it.customerId)?.customer
+                            }
+                    }
                     ?: customerDao.findExtraPhoneByNormalized(row.normalizedPhone)?.let {
                         customerDao.getCustomerById(it.customerId)?.customer
                     }
@@ -745,9 +776,43 @@ class ClientoRepository(
                         lastMessageAt = row.lastMessageAt ?: existing.lastMessageAt,
                         isDeleted = false,
                         deletedAt = null,
-                        updatedAt = now
+                        updatedAt = now,
+                        hasDebt = if (row.hasDebt) true else existing.hasDebt,
+                        debtAmount = if (row.hasDebt) row.debtAmount.coerceAtLeast(0L) else existing.debtAmount,
+                        debtNote = if (row.hasDebt && row.debtNote.isNotBlank()) row.debtNote.trim() else existing.debtNote
                     )
                 )
+                if (row.extraPhones.isNotEmpty()) {
+                    customerDao.clearExtraPhonesForCustomer(existing.id)
+                    customerDao.insertExtraPhonesReplace(
+                        row.extraPhones
+                            .filter { it != existing.normalizedPhone }
+                            .distinct()
+                            .map { ep ->
+                                CustomerPhoneEntity(
+                                    customerId = existing.id,
+                                    phoneNumber = ep,
+                                    normalizedPhone = ep
+                                )
+                            }
+                    )
+                }
+                if (row.extraSubscriptions.isNotEmpty()) {
+                    customerDao.clearExtraSubscriptionsForCustomer(existing.id)
+                    val primaryNorm = DigitUtils.normalizeForSearch(row.subscriptionName)
+                    customerDao.insertExtraSubscriptionsReplace(
+                        row.extraSubscriptions
+                            .distinctBy { DigitUtils.normalizeForSearch(it) }
+                            .filter { DigitUtils.normalizeForSearch(it) != primaryNorm }
+                            .map { es ->
+                                CustomerSubscriptionEntity(
+                                    customerId = existing.id,
+                                    subscriptionName = es,
+                                    normalizedSubscription = DigitUtils.normalizeForSearch(es)
+                                )
+                            }
+                    )
+                }
                 if (row.groupNames.isNotEmpty()) {
                     groupDao.addRefs(row.groupNames.map { CustomerGroupCrossRef(existing.id, ensureGroupId(it)) })
                 }
