@@ -41,33 +41,49 @@ jobs:
             echo "CLIENTO_KEYSTORE_PATH=$RUNNER_TEMP/cliento-release.jks" >> "$GITHUB_ENV"
             echo "Release keystore decoded."
           else
-            echo "::warning::CLIENTO_KEYSTORE_BASE64 is not set; release APK will use debug signing fallback."
+            echo "::warning::CLIENTO_KEYSTORE_BASE64 is not set; release APKs will use debug signing fallback."
           fi
 
-      - name: Run Unit Tests
-        run: gradle testDebugUnitTest --stacktrace
+      - name: Run Unit Tests (Standard & SMS Scanner)
+        run: gradle testStandardDebugUnitTest testSmsDebugUnitTest --stacktrace
 
       - name: Run Android Lint (Static Analysis)
-        run: gradle lintDebug --stacktrace
+        run: gradle lintStandardDebug lintSmsDebug --stacktrace
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
+      - name: Build Debug APKs
+        run: gradle assembleStandardDebug assembleSmsDebug --stacktrace
 
-      - name: Build Release APK
+      - name: Build Release APKs
         env:
           CLIENTO_KEYSTORE_PASSWORD: ${{ secrets.CLIENTO_KEYSTORE_PASSWORD }}
           CLIENTO_KEY_ALIAS: ${{ secrets.CLIENTO_KEY_ALIAS }}
           CLIENTO_KEY_PASSWORD: ${{ secrets.CLIENTO_KEY_PASSWORD }}
-        run: gradle assembleRelease --stacktrace
+        run: gradle assembleStandardRelease assembleSmsRelease --stacktrace
 
       - name: Prepare Universal APK filenames
         run: |
           mkdir -p dist
-          RELEASE_APK=$(find app/build/outputs/apk/release -name "*.apk" | head -n 1)
-          DEBUG_APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
-          test -n "$RELEASE_APK" && cp "$RELEASE_APK" "dist/Cliento-universal-release.apk"
-          test -n "$DEBUG_APK" && cp "$DEBUG_APK" "dist/Cliento-universal-debug.apk"
+          STD_RELEASE=$(find app/build/outputs/apk/standard/release -name "*.apk" | head -n 1)
+          SMS_RELEASE=$(find app/build/outputs/apk/sms/release -name "*.apk" | head -n 1)
+          STD_DEBUG=$(find app/build/outputs/apk/standard/debug -name "*.apk" | head -n 1)
+          test -n "$STD_RELEASE" && cp "$STD_RELEASE" "dist/Cliento-universal-release.apk"
+          test -n "$SMS_RELEASE" && cp "$SMS_RELEASE" "dist/Cliento-sms-scanner-release.apk"
+          test -n "$STD_DEBUG" && cp "$STD_DEBUG" "dist/Cliento-universal-debug.apk"
           ls -lh dist/
+
+      - name: Upload Standard Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cliento-universal-release-apk
+          path: dist/Cliento-universal-release.apk
+          if-no-files-found: error
+
+      - name: Upload SMS Scanner Release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cliento-sms-scanner-release-apk
+          path: dist/Cliento-sms-scanner-release.apk
+          if-no-files-found: error
 
       - name: Upload Debug APK artifact
         uses: actions/upload-artifact@v4
@@ -76,30 +92,36 @@ jobs:
           path: dist/Cliento-universal-debug.apk
           if-no-files-found: error
 
-      - name: Upload Release APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Cliento-universal-release-apk
-          path: dist/Cliento-universal-release.apk
-          if-no-files-found: error
-
       - name: Upload Test & Lint reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: Cliento-reports
           path: |
-            app/build/reports/tests/testDebugUnitTest/
-            app/build/reports/lint-results-debug.html
-            app/build/reports/lint-results-debug.xml
+            app/build/reports/tests/
+            app/build/reports/lint-results-*.html
+            app/build/reports/lint-results-*.xml
           if-no-files-found: ignore
 
       - name: Publish GitHub Release on Version Tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: Cliento ${{ github.ref_name }} (Universal)
+          name: Cliento ${{ github.ref_name }} (Universal Dual Edition)
+          body: |
+            ### فایل‌های نصب نسخه ${{ github.ref_name }}
+
+            - **`Cliento-universal-release.apk`** (نسخه استاندارد): بدون مجوز `READ_SMS` — سازگار ۱۰۰٪ با سپر امنیتی گوگل (Google Play Protect). مناسب نصب عادی روی تمام گوشی‌ها.
+            - **`Cliento-sms-scanner-release.apk`** (نسخه جست‌وجوی مستقیم پیامک): دارای مجوز فقط‌خواندنی `READ_SMS` برای جست‌وجوی مستقیم نام اشتراک در دیتابیس پیامک‌های گوشی (بدون هیچ تغییر یا ارسال خودکار). برای نصب مستقیم این نسخه، باید Play Protect را موقتاً هنگام نصب خاموش کنید یا از `adb install` استفاده نمایید.
+            - **`Cliento-universal-debug.apk`**: نسخه دیباگ استاندارد جهت تست.
+
+            ### تغییرات مهم این نسخه
+            - نمایش تمام **شماره تماس‌ها و مبالغ** با ارقام انگلیسی (`0-9`) و جهت چپ‌به‌راست (`LTR`) بدون به‌هم‌ریختگی یا بریده‌شدن در چیدمان فارسی.
+            - بازطراحی مدرن و شناور **نوار ناوبری پایین** (Floating Pill Bar).
+            - بهینه‌سازی **فرم مشتری جدید** به حالت یک‌صفحه‌ای و پین کردن دکمه «ذخیره» در پایین صفحه (بدون نیاز به اسکرول و سازگار با کیبورد).
+            - انتشار همزمان دو نسخه استاندارد و اسکنر مستقیم پیامک (Dual Flavor).
           files: |
             dist/Cliento-universal-release.apk
+            dist/Cliento-sms-scanner-release.apk
             dist/Cliento-universal-debug.apk
-          generate_release_notes: true
+          generate_release_notes: false

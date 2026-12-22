@@ -14,9 +14,9 @@ object CurrencyFormatter {
         groupingSeparator = ','
     }
 
-    fun formatAmount(amount: Long, isPersian: Boolean): String {
+    fun formatAmount(amount: Long, isPersian: Boolean = false): String {
         val formatted = DecimalFormat("#,###", symbols).format(amount)
-        return DigitUtils.localizeDigits(formatted, isPersian)
+        return DigitUtils.toAsciiDigits(formatted)
     }
 
     fun format(amount: Long, currency: CurrencyUnit, isPersian: Boolean): String {

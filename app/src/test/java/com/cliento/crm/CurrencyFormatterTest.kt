@@ -18,10 +18,10 @@ class CurrencyFormatterTest {
     }
 
     @Test
-    fun formatsTomanAndRialLocalized() {
-        assertEquals("۱,۲۵۰,۰۰۰ تومان", CurrencyFormatter.format(1250000L, CurrencyUnit.TOMAN, true))
+    fun formatsTomanAndRialWithEnglishDigits() {
+        assertEquals("1,250,000 تومان", CurrencyFormatter.format(1250000L, CurrencyUnit.TOMAN, true))
         assertEquals("1,250,000 Toman", CurrencyFormatter.format(1250000L, CurrencyUnit.TOMAN, false))
-        assertEquals("۵۰۰,۰۰۰ ریال", CurrencyFormatter.format(500000L, CurrencyUnit.RIAL, true))
+        assertEquals("500,000 ریال", CurrencyFormatter.format(500000L, CurrencyUnit.RIAL, true))
         assertEquals("500,000 Rial", CurrencyFormatter.format(500000L, CurrencyUnit.RIAL, false))
     }
 }

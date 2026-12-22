@@ -42,4 +42,11 @@ class PhoneNormalizerTest {
         val norm = DigitUtils.normalizeForSearch("  علي\u200Cرضا كرمي ۰۹۱۲  ")
         assertEquals("علی رضا کرمی 0912", norm)
     }
+
+    @Test
+    fun formatsDisplayAlwaysInEnglishDigits() {
+        assertEquals("0912 345 6789", PhoneNormalizer.formatForDisplay("۰۹۱۲۳۴۵۶۷۸۹", isPersian = true))
+        assertEquals("0912 345 6789", PhoneNormalizer.formatForDisplay("+989123456789", isPersian = false))
+        assertEquals("+15551234567", PhoneNormalizer.formatForDisplay("+1 (555) 123-4567", isPersian = true))
+    }
 }

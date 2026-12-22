@@ -53,16 +53,17 @@ object PhoneNormalizer {
     }
 
     /**
-     * Formats phone for user display. Uses Persian digits when [isPersian] is true.
+     * Formats phone for user display using English (ASCII) digits so numbers never
+     * scramble or reverse inside RTL Persian layouts.
      */
-    fun formatForDisplay(raw: String, isPersian: Boolean): String {
+    fun formatForDisplay(raw: String, isPersian: Boolean = false): String {
         val normalized = normalize(raw).ifEmpty { raw.trim() }
         val spaced = if (normalized.startsWith("09") && normalized.length == 11) {
             "${normalized.substring(0, 4)} ${normalized.substring(4, 7)} ${normalized.substring(7)}"
         } else {
             normalized
         }
-        return DigitUtils.localizeDigits(spaced, isPersian)
+        return DigitUtils.toAsciiDigits(spaced)
     }
 
     /**

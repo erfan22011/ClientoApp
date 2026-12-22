@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,14 +23,17 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,8 +41,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.cliento.crm.core.util.CurrencyFormatter
 import com.cliento.crm.core.util.CustomerValidator
@@ -99,6 +109,9 @@ fun CustomerEditorScreen(
     val unitLabel = if (currency == CurrencyUnit.TOMAN) s.toman else s.rial
 
     Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .imePadding(),
         topBar = {
             TopAppBar(
                 title = { Text(if (customerId == null || customerId == 0L) s.newCustomer else s.editCustomer) },
@@ -108,6 +121,71 @@ fun CustomerEditorScreen(
                     }
                 }
             )
+        },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 2.dp
+            ) {
+                Column(modifier = Modifier.navigationBarsPadding()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    Button(
+                        onClick = {
+                            if (isSaving) return@Button
+                            scope.launch {
+                                val isDup = repository.isPhoneTaken(phone, excludeCustomerId = customerId)
+                                val validationErrors = CustomerValidator.validate(subscription, phone, amountText, isDup)
+                                if (validationErrors.isNotEmpty()) {
+                                    errors = validationErrors
+                                    return@launch
+                                }
+                                val lastMsgAt = if (lastMessageText.isBlank()) {
+                                    null
+                                } else {
+                                    val parsed = DateUtils.parseFlexibleDate(lastMessageText)
+                                    if (parsed == null) {
+                                        dateError = s.invalidDateError
+                                        return@launch
+                                    }
+                                    parsed
+                                }
+                                isSaving = true
+                                val amount = CurrencyFormatter.parseAmount(amountText) ?: 0L
+                                val result = repository.saveCustomer(
+                                    id = customerId,
+                                    fullName = fullName,
+                                    phoneNumber = phone,
+                                    subscriptionName = subscription,
+                                    purchaseStatus = status,
+                                    purchaseAmount = amount,
+                                    notes = notes,
+                                    lastMessageAt = lastMsgAt,
+                                    groupIds = selectedGroupIds,
+                                    tagIds = selectedTagIds
+                                )
+                                isSaving = false
+                                result.onSuccess { savedId ->
+                                    onSaved(savedId)
+                                }.onFailure { err ->
+                                    if (err.message == "DUPLICATE_PHONE") {
+                                        errors = listOf(ValidationError.PHONE_DUPLICATE)
+                                    }
+                                }
+                            }
+                        },
+                        enabled = !isSaving,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .height(48.dp)
+                    ) {
+                        Icon(Icons.Rounded.Check, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(s.save, style = MaterialTheme.typography.titleMedium)
+                    }
+                }
+            }
         }
     ) { innerPadding ->
         Column(
@@ -116,8 +194,8 @@ fun CustomerEditorScreen(
                 .background(MaterialTheme.colorScheme.background)
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedTextField(
                 value = subscription,
@@ -126,7 +204,7 @@ fun CustomerEditorScreen(
                 isError = ValidationError.SUBSCRIPTION_REQUIRED in errors,
                 supportingText = if (ValidationError.SUBSCRIPTION_REQUIRED in errors) { { Text(s.errSubscriptionRequired) } } else null,
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -136,67 +214,100 @@ fun CustomerEditorScreen(
                 ValidationError.PHONE_DUPLICATE in errors -> s.errPhoneDuplicate
                 else -> null
             }
-            OutlinedTextField(
-                value = phone,
-                onValueChange = { phone = it; errors = emptyList() },
-                label = { Text(s.phoneNumber) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                isError = phoneErr != null,
-                supportingText = phoneErr?.let { msg -> { Text(msg) } },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it; errors = emptyList() },
+                    label = { Text(s.phoneNumber) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    isError = phoneErr != null,
+                    supportingText = phoneErr?.let { msg -> { Text(msg) } },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             OutlinedTextField(
                 value = fullName,
                 onValueChange = { fullName = it },
                 label = { Text(s.fullName) },
                 singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Text(s.purchaseStatus, style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = s.purchaseStatus,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(end = 4.dp)
+                )
                 FilterChip(
                     selected = status == PurchaseStatus.PURCHASED,
                     onClick = { status = PurchaseStatus.PURCHASED },
-                    label = { Text(s.purchased) }
+                    label = { Text(s.purchased, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
                 FilterChip(
                     selected = status == PurchaseStatus.NOT_PURCHASED,
                     onClick = { status = PurchaseStatus.NOT_PURCHASED },
-                    label = { Text(s.notPurchased) }
+                    label = { Text(s.notPurchased, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
             }
 
-            OutlinedTextField(
-                value = amountText,
-                onValueChange = { amountText = it; errors = emptyList() },
-                label = { Text("${s.purchaseAmount} ($unitLabel)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                isError = ValidationError.INVALID_AMOUNT in errors,
-                supportingText = if (ValidationError.INVALID_AMOUNT in errors) { { Text(s.errInvalidAmount) } } else null,
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OutlinedTextField(
+                        value = amountText,
+                        onValueChange = { amountText = it; errors = emptyList() },
+                        label = { Text("${s.purchaseAmount} ($unitLabel)", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        isError = ValidationError.INVALID_AMOUNT in errors,
+                        supportingText = if (ValidationError.INVALID_AMOUNT in errors) { { Text(s.errInvalidAmount) } } else null,
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OutlinedTextField(
+                        value = lastMessageText,
+                        onValueChange = { lastMessageText = it; dateError = null },
+                        label = { Text(s.lastMessage, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        placeholder = { Text("YYYY-MM-DD", maxLines = 1) },
+                        isError = dateError != null,
+                        supportingText = dateError?.let { msg -> { Text(msg) } },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
 
             OutlinedTextField(
-                value = lastMessageText,
-                onValueChange = { lastMessageText = it; dateError = null },
-                label = { Text("${s.lastMessage} (YYYY-MM-DD)") },
-                isError = dateError != null,
-                supportingText = dateError?.let { msg -> { Text(msg) } },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text(s.notes) },
+                minLines = 1,
+                maxLines = 3,
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier.fillMaxWidth()
             )
 
             if (groups.isNotEmpty()) {
-                Text(s.groupLabel, style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(s.groupLabel, style = MaterialTheme.typography.labelLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     groups.forEach { g ->
                         val active = g.group.id in selectedGroupIds
                         FilterChip(
@@ -211,8 +322,11 @@ fun CustomerEditorScreen(
             }
 
             if (tags.isNotEmpty()) {
-                Text(s.tagsLabel, style = MaterialTheme.typography.titleSmall)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(s.tagsLabel, style = MaterialTheme.typography.labelLarge)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     tags.forEach { t ->
                         val active = t.tag.id in selectedTagIds
                         FilterChip(
@@ -225,74 +339,6 @@ fun CustomerEditorScreen(
                     }
                 }
             }
-
-            OutlinedTextField(
-                value = notes,
-                onValueChange = { notes = it },
-                label = { Text(s.notes) },
-                minLines = 3,
-                maxLines = 6,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(8.dp))
-
-            Button(
-                onClick = {
-                    if (isSaving) return@Button
-                    scope.launch {
-                        val isDup = repository.isPhoneTaken(phone, excludeCustomerId = customerId)
-                        val validationErrors = CustomerValidator.validate(subscription, phone, amountText, isDup)
-                        if (validationErrors.isNotEmpty()) {
-                            errors = validationErrors
-                            return@launch
-                        }
-                        val lastMsgAt = if (lastMessageText.isBlank()) {
-                            null
-                        } else {
-                            val parsed = DateUtils.parseFlexibleDate(lastMessageText)
-                            if (parsed == null) {
-                                dateError = s.invalidDateError
-                                return@launch
-                            }
-                            parsed
-                        }
-                        isSaving = true
-                        val amount = CurrencyFormatter.parseAmount(amountText) ?: 0L
-                        val result = repository.saveCustomer(
-                            id = customerId,
-                            fullName = fullName,
-                            phoneNumber = phone,
-                            subscriptionName = subscription,
-                            purchaseStatus = status,
-                            purchaseAmount = amount,
-                            notes = notes,
-                            lastMessageAt = lastMsgAt,
-                            groupIds = selectedGroupIds,
-                            tagIds = selectedTagIds
-                        )
-                        isSaving = false
-                        result.onSuccess { savedId ->
-                            onSaved(savedId)
-                        }.onFailure { err ->
-                            if (err.message == "DUPLICATE_PHONE") {
-                                errors = listOf(ValidationError.PHONE_DUPLICATE)
-                            }
-                        }
-                    }
-                },
-                enabled = !isSaving,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Icon(Icons.Rounded.Check, contentDescription = null)
-                Spacer(Modifier.padding(4.dp))
-                Text(s.save, style = MaterialTheme.typography.titleMedium)
-            }
-            Spacer(Modifier.height(24.dp))
         }
     }
 }
