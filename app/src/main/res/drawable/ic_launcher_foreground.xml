@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized minimalist Cliento 'C' + person/node emblem -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,28c-14.36,0 -26,11.64 -26,26s11.64,26 26,26c7.64,0 14.51,-3.29 19.27,-8.54l-7.14,-6.46C63.16,68.25 58.82,70.4 54,70.4c-9.06,0 -16.4,-7.34 -16.4,-16.4S44.94,37.6 54,37.6c4.82,0 9.16,2.15 12.13,5.4l7.14,-6.46C68.51,31.29 61.64,28 54,28z" />
+    <path
+        android:fillColor="#5EEAD4"
+        android:pathData="M67,54m-6.5,0a6.5,6.5 0,1 1,13 0a6.5,6.5 0,1 1,-13 0" />
+</vector>

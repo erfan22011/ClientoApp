@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cliento</string>
+    <string name="app_brand">Cliento | کلاینتو</string>
+    <string name="nav_dashboard">Dashboard</string>
+    <string name="nav_customers">Customers</string>
+    <string name="nav_groups">Groups</string>
+    <string name="nav_sms">SMS</string>
+    <string name="nav_settings">Settings</string>
+</resources>

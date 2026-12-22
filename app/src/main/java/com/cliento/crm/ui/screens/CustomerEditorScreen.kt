@@ -1,0 +1,295 @@
+package com.cliento.crm.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.cliento.crm.core.util.CurrencyFormatter
+import com.cliento.crm.core.util.CustomerValidator
+import com.cliento.crm.core.util.DateUtils
+import com.cliento.crm.core.util.ValidationError
+import com.cliento.crm.data.local.GroupWithCount
+import com.cliento.crm.data.local.PurchaseStatus
+import com.cliento.crm.data.local.TagWithCount
+import com.cliento.crm.data.preferences.CurrencyUnit
+import com.cliento.crm.data.repository.ClientoRepository
+import com.cliento.crm.ui.i18n.LocalStrings
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CustomerEditorScreen(
+    customerId: Long?,
+    repository: ClientoRepository,
+    groups: List<GroupWithCount>,
+    tags: List<TagWithCount>,
+    currency: CurrencyUnit,
+    onBack: () -> Unit,
+    onSaved: (Long) -> Unit
+) {
+    val s = LocalStrings.current
+    val scope = rememberCoroutineScope()
+
+    var fullName by remember { mutableStateOf("") }
+    var phone by remember { mutableStateOf("") }
+    var subscription by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf(PurchaseStatus.NOT_PURCHASED) }
+    var amountText by remember { mutableStateOf("0") }
+    var notes by remember { mutableStateOf("") }
+    var lastMessageText by remember { mutableStateOf("") }
+    var selectedGroupIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var selectedTagIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
+    var errors by remember { mutableStateOf<List<ValidationError>>(emptyList()) }
+    var dateError by remember { mutableStateOf<String?>(null) }
+    var isSaving by remember { mutableStateOf(false) }
+
+    LaunchedEffect(customerId) {
+        if (customerId != null && customerId > 0L) {
+            val loaded = repository.getCustomer(customerId)
+            if (loaded != null) {
+                fullName = loaded.customer.fullName
+                phone = loaded.customer.phoneNumber
+                subscription = loaded.customer.subscriptionName
+                status = loaded.customer.purchaseStatus
+                amountText = loaded.customer.purchaseAmount.toString()
+                notes = loaded.customer.notes
+                lastMessageText = DateUtils.formatExportDate(loaded.customer.lastMessageAt)
+                selectedGroupIds = loaded.groups.map { it.id }.toSet()
+                selectedTagIds = loaded.tags.map { it.id }.toSet()
+            }
+        }
+    }
+
+    val unitLabel = if (currency == CurrencyUnit.TOMAN) s.toman else s.rial
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(if (customerId == null || customerId == 0L) s.newCustomer else s.editCustomer) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = s.back)
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedTextField(
+                value = fullName,
+                onValueChange = { fullName = it; errors = emptyList() },
+                label = { Text(s.fullName) },
+                isError = ValidationError.NAME_REQUIRED in errors,
+                supportingText = if (ValidationError.NAME_REQUIRED in errors) { { Text(s.errNameRequired) } } else null,
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            val phoneErr = when {
+                ValidationError.PHONE_REQUIRED in errors -> s.errPhoneRequired
+                ValidationError.PHONE_INVALID in errors -> s.errPhoneInvalid
+                ValidationError.PHONE_DUPLICATE in errors -> s.errPhoneDuplicate
+                else -> null
+            }
+            OutlinedTextField(
+                value = phone,
+                onValueChange = { phone = it; errors = emptyList() },
+                label = { Text(s.phoneNumber) },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                isError = phoneErr != null,
+                supportingText = phoneErr?.let { msg -> { Text(msg) } },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = subscription,
+                onValueChange = { subscription = it },
+                label = { Text(s.subscriptionName) },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text(s.purchaseStatus, style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = status == PurchaseStatus.PURCHASED,
+                    onClick = { status = PurchaseStatus.PURCHASED },
+                    label = { Text(s.purchased) }
+                )
+                FilterChip(
+                    selected = status == PurchaseStatus.NOT_PURCHASED,
+                    onClick = { status = PurchaseStatus.NOT_PURCHASED },
+                    label = { Text(s.notPurchased) }
+                )
+            }
+
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it; errors = emptyList() },
+                label = { Text("${s.purchaseAmount} ($unitLabel)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                isError = ValidationError.INVALID_AMOUNT in errors,
+                supportingText = if (ValidationError.INVALID_AMOUNT in errors) { { Text(s.errInvalidAmount) } } else null,
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = lastMessageText,
+                onValueChange = { lastMessageText = it; dateError = null },
+                label = { Text("${s.lastMessage} (YYYY-MM-DD)") },
+                isError = dateError != null,
+                supportingText = dateError?.let { msg -> { Text(msg) } },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (groups.isNotEmpty()) {
+                Text(s.groupLabel, style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    groups.forEach { g ->
+                        val active = g.group.id in selectedGroupIds
+                        FilterChip(
+                            selected = active,
+                            onClick = {
+                                selectedGroupIds = if (active) selectedGroupIds - g.group.id else selectedGroupIds + g.group.id
+                            },
+                            label = { Text(g.group.name) }
+                        )
+                    }
+                }
+            }
+
+            if (tags.isNotEmpty()) {
+                Text(s.tagsLabel, style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    tags.forEach { t ->
+                        val active = t.tag.id in selectedTagIds
+                        FilterChip(
+                            selected = active,
+                            onClick = {
+                                selectedTagIds = if (active) selectedTagIds - t.tag.id else selectedTagIds + t.tag.id
+                            },
+                            label = { Text(t.tag.name) }
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = notes,
+                onValueChange = { notes = it },
+                label = { Text(s.notes) },
+                minLines = 3,
+                maxLines = 6,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            Button(
+                onClick = {
+                    if (isSaving) return@Button
+                    scope.launch {
+                        val isDup = repository.isPhoneTaken(phone, excludeCustomerId = customerId)
+                        val validationErrors = CustomerValidator.validate(fullName, phone, amountText, isDup)
+                        if (validationErrors.isNotEmpty()) {
+                            errors = validationErrors
+                            return@launch
+                        }
+                        val lastMsgAt = if (lastMessageText.isBlank()) {
+                            null
+                        } else {
+                            val parsed = DateUtils.parseFlexibleDate(lastMessageText)
+                            if (parsed == null) {
+                                dateError = s.invalidDateError
+                                return@launch
+                            }
+                            parsed
+                        }
+                        isSaving = true
+                        val amount = CurrencyFormatter.parseAmount(amountText) ?: 0L
+                        val result = repository.saveCustomer(
+                            id = customerId,
+                            fullName = fullName,
+                            phoneNumber = phone,
+                            subscriptionName = subscription,
+                            purchaseStatus = status,
+                            purchaseAmount = amount,
+                            notes = notes,
+                            lastMessageAt = lastMsgAt,
+                            groupIds = selectedGroupIds,
+                            tagIds = selectedTagIds
+                        )
+                        isSaving = false
+                        result.onSuccess { savedId ->
+                            onSaved(savedId)
+                        }.onFailure { err ->
+                            if (err.message == "DUPLICATE_PHONE") {
+                                errors = listOf(ValidationError.PHONE_DUPLICATE)
+                            }
+                        }
+                    }
+                },
+                enabled = !isSaving,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+            ) {
+                Icon(Icons.Rounded.Check, contentDescription = null)
+                Spacer(Modifier.padding(4.dp))
+                Text(s.save, style = MaterialTheme.typography.titleMedium)
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">کلاینتو</string>
+    <string name="app_brand">Cliento | کلاینتو</string>
+    <string name="nav_dashboard">داشبورد</string>
+    <string name="nav_customers">مشتریان</string>
+    <string name="nav_groups">گروه‌ها</string>
+    <string name="nav_sms">پیامک</string>
+    <string name="nav_settings">تنظیمات</string>
+</resources>
