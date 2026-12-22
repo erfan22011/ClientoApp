@@ -28,6 +28,7 @@ data class CustomerFilter(
     val lastMessageTo: Long? = null,
     val onlyNoMessages: Boolean = false,
     val onlyDeleted: Boolean = false,
+    val onlyWithDebt: Boolean = false,
     val sort: CustomerSortOption = CustomerSortOption.CREATED_DESC
 ) {
     val activeFilterCount: Int
@@ -39,7 +40,8 @@ data class CustomerFilter(
             groupId != null,
             tagIds.isNotEmpty(),
             lastMessageFrom != null || lastMessageTo != null,
-            onlyNoMessages
+            onlyNoMessages,
+            onlyWithDebt
         ).count { it }
 
     fun clearFilters(): CustomerFilter = copy(
@@ -51,7 +53,8 @@ data class CustomerFilter(
         tagIds = emptySet(),
         lastMessageFrom = null,
         lastMessageTo = null,
-        onlyNoMessages = false
+        onlyNoMessages = false,
+        onlyWithDebt = false
     )
 }
 
@@ -71,40 +74,53 @@ object CustomerQueryBuilder {
         val trimmedQuery = filter.query.trim()
         if (trimmedQuery.isNotEmpty()) {
             val normalizedText = DigitUtils.normalizeForSearch(trimmedQuery)
-            val normalizedPhone = PhoneNormalizer.normalize(trimmedQuery)
             val textLike = "%$normalizedText%"
-            val phoneLike = if (normalizedPhone.isNotEmpty()) "%$normalizedPhone%" else textLike
-            whereClauses.add(
-                """(
-                    c.normalized_name LIKE ?
-                    OR c.normalized_phone LIKE ?
-                    OR c.phone_number LIKE ?
-                    OR c.normalized_subscription LIKE ?
-                    OR c.normalized_notes LIKE ?
-                    OR EXISTS (
-                        SELECT 1 FROM customer_phones cp
-                        WHERE cp.customer_id = c.id AND (cp.normalized_phone LIKE ? OR cp.phone_number LIKE ?)
-                    )
-                    OR EXISTS (
-                        SELECT 1 FROM customer_subscriptions cs
-                        WHERE cs.customer_id = c.id AND cs.normalized_subscription LIKE ?
-                    )
-                    OR EXISTS (
-                        SELECT 1 FROM customer_tag_cross_ref ctr
-                        INNER JOIN tags t ON t.id = ctr.tag_id
-                        WHERE ctr.customer_id = c.id AND t.normalized_name LIKE ?
-                    )
+            // Only match against normalized phone digits when the query contains NO letters.
+            // Prevents queries like "adriyan92" from stripping letters to "92" and matching unrelated phones!
+            val isPhoneLikeQuery = trimmedQuery.none { it.isLetter() } &&
+                PhoneNormalizer.normalize(trimmedQuery).isNotEmpty()
+            val phoneLike = if (isPhoneLikeQuery) "%${PhoneNormalizer.normalize(trimmedQuery)}%" else null
+
+            val clauses = mutableListOf(
+                "c.normalized_name LIKE ?",
+                "c.normalized_subscription LIKE ?",
+                "c.normalized_notes LIKE ?",
+                """EXISTS (
+                    SELECT 1 FROM customer_subscriptions cs
+                    WHERE cs.customer_id = c.id AND cs.normalized_subscription LIKE ?
+                )""",
+                """EXISTS (
+                    SELECT 1 FROM customer_tag_cross_ref ctr
+                    INNER JOIN tags t ON t.id = ctr.tag_id
+                    WHERE ctr.customer_id = c.id AND t.normalized_name LIKE ?
                 )"""
             )
             args.add(textLike)
-            args.add(phoneLike)
             args.add(textLike)
             args.add(textLike)
             args.add(textLike)
-            args.add(phoneLike)
             args.add(textLike)
-            args.add(textLike)
-            args.add(textLike)
+
+            if (phoneLike != null) {
+                clauses.add("c.normalized_phone LIKE ?")
+                clauses.add("c.phone_number LIKE ?")
+                clauses.add(
+                    """EXISTS (
+                        SELECT 1 FROM customer_phones cp
+                        WHERE cp.customer_id = c.id AND (cp.normalized_phone LIKE ? OR cp.phone_number LIKE ?)
+                    )"""
+                )
+                args.add(phoneLike)
+                args.add(textLike)
+                args.add(phoneLike)
+                args.add(textLike)
+            }
+
+            whereClauses.add("(${clauses.joinToString(" OR ")})")
+        }
+
+        if (filter.onlyWithDebt) {
+            whereClauses.add("c.has_debt = 1")
         }
 
         filter.purchaseStatus?.let {

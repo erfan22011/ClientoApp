@@ -62,8 +62,10 @@ data class TagWithCount(
 
 data class DashboardStats(
     val totalCustomers: Int = 0,
+    val totalSubscriptions: Int = 0,
     val purchasedCount: Int = 0,
     val notPurchasedCount: Int = 0,
+    val debtCount: Int = 0,
     val totalAmount: Long = 0L,
     val noMessageCount: Int = 0,
     val deletedCount: Int = 0,

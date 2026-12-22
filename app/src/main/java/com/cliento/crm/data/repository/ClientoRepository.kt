@@ -121,7 +121,10 @@ class ClientoRepository(
         groupIds: Set<Long>,
         tagIds: Set<Long>,
         extraPhones: List<String> = emptyList(),
-        extraSubscriptions: List<String> = emptyList()
+        extraSubscriptions: List<String> = emptyList(),
+        hasDebt: Boolean = false,
+        debtAmount: Long = 0L,
+        debtNote: String = ""
     ): Result<Long> = runCatching {
         val now = System.currentTimeMillis()
         val trimmedName = fullName.trim()
@@ -173,7 +176,10 @@ class ClientoRepository(
                     normalizedNotes = DigitUtils.normalizeForSearch(trimmedNotes),
                     lastMessageAt = lastMessageAt,
                     createdAt = now,
-                    updatedAt = now
+                    updatedAt = now,
+                    hasDebt = hasDebt,
+                    debtAmount = if (hasDebt) debtAmount.coerceAtLeast(0L) else 0L,
+                    debtNote = if (hasDebt) debtNote.trim() else ""
                 )
                 val newId = customerDao.insert(entity)
                 logDao.insert(
@@ -202,7 +208,10 @@ class ClientoRepository(
                     notes = trimmedNotes,
                     normalizedNotes = DigitUtils.normalizeForSearch(trimmedNotes),
                     lastMessageAt = lastMessageAt,
-                    updatedAt = now
+                    updatedAt = now,
+                    hasDebt = hasDebt,
+                    debtAmount = if (hasDebt) debtAmount.coerceAtLeast(0L) else 0L,
+                    debtNote = if (hasDebt) debtNote.trim() else ""
                 )
                 customerDao.update(updated)
                 logDao.insert(
@@ -303,6 +312,23 @@ class ClientoRepository(
                     title = "${ids.size}",
                     details = "Permanently deleted ${ids.size} customer(s)",
                     entityType = "customer",
+                    timestamp = now
+                )
+            )
+        }
+    }
+
+    suspend fun clearCustomerDebt(customerId: Long) {
+        val now = System.currentTimeMillis()
+        db.withTransaction {
+            customerDao.updateDebtStatus(customerId, hasDebt = false, debtAmount = 0L, debtNote = "", updatedAt = now)
+            logDao.insert(
+                OperationLogEntity(
+                    type = OperationType.CUSTOMER_UPDATED,
+                    title = "#$customerId",
+                    details = "Debt settled / marked paid",
+                    entityType = "customer",
+                    entityId = customerId,
                     timestamp = now
                 )
             )
@@ -714,6 +740,11 @@ class ClientoRepository(
                 PurchaseStatus.PURCHASED -> if (isPersian) "خریداری شده" else "Purchased"
                 PurchaseStatus.NOT_PURCHASED -> if (isPersian) "خریداری نشده" else "Not Purchased"
             }
+            val debtStatusText = if (c.hasDebt) {
+                if (isPersian) "پرداخت نشده (بدهی)" else "Unpaid (Debt)"
+            } else {
+                if (isPersian) "تسویه شده" else "Paid"
+            }
             listOf(
                 c.fullName,
                 item.allPhones.joinToString(" | "),
@@ -723,7 +754,10 @@ class ClientoRepository(
                 item.groups.joinToString("، ") { it.name },
                 item.tags.joinToString("، ") { it.name },
                 c.notes,
-                DateUtils.formatExportDate(c.lastMessageAt)
+                DateUtils.formatExportDate(c.lastMessageAt),
+                debtStatusText,
+                c.debtAmount.toString(),
+                c.debtNote
             )
         }
         XlsxCodec.write(
@@ -731,7 +765,8 @@ class ClientoRepository(
             headers = headers,
             rows = rows,
             sheetName = if (isPersian) "مشتریان" else "Customers",
-            rightToLeft = isPersian
+            rightToLeft = isPersian,
+            titleBanner = if (isPersian) "خروجی برنامه Cliento | کلاینتو" else "Cliento | کلاینتو Export"
         )
         logDao.insert(
             OperationLogEntity(

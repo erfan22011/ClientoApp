@@ -93,6 +93,9 @@ fun CustomerEditorScreen(
     var subscription by rememberSaveable(initialSubscription) { mutableStateOf(initialSubscription) }
     var extraSubscriptions by rememberSaveable(stateSaver = stringListSaver) { mutableStateOf(emptyList()) }
     var status by rememberSaveable { mutableStateOf(PurchaseStatus.PURCHASED) }
+    var hasDebt by rememberSaveable { mutableStateOf(false) }
+    var debtAmountText by rememberSaveable { mutableStateOf("") }
+    var debtNote by rememberSaveable { mutableStateOf("") }
     var amountText by rememberSaveable { mutableStateOf("0") }
     var notes by rememberSaveable { mutableStateOf("") }
     var lastMessageText by rememberSaveable { mutableStateOf("") }
@@ -113,6 +116,9 @@ fun CustomerEditorScreen(
                 subscription = loaded.customer.subscriptionName
                 extraSubscriptions = loaded.extraSubscriptions.map { it.subscriptionName }
                 status = loaded.customer.purchaseStatus
+                hasDebt = loaded.customer.hasDebt
+                debtAmountText = if (loaded.customer.debtAmount > 0L) loaded.customer.debtAmount.toString() else ""
+                debtNote = loaded.customer.debtNote
                 amountText = loaded.customer.purchaseAmount.toString()
                 notes = loaded.customer.notes
                 lastMessageText = DateUtils.formatExportDate(loaded.customer.lastMessageAt)
@@ -199,6 +205,9 @@ fun CustomerEditorScreen(
 
                                 isSaving = true
                                 val amount = CurrencyFormatter.parseAmount(amountText) ?: 0L
+                                val parsedDebtAmount = if (hasDebt) {
+                                    CurrencyFormatter.parseAmount(debtAmountText) ?: 0L
+                                } else 0L
                                 val result = repository.saveCustomer(
                                     id = customerId,
                                     fullName = fullName,
@@ -211,7 +220,10 @@ fun CustomerEditorScreen(
                                     groupIds = selectedGroupIds,
                                     tagIds = selectedTagIds,
                                     extraPhones = nonBlankExtraPhones,
-                                    extraSubscriptions = extraSubscriptions.map { it.trim() }.filter { it.isNotEmpty() }
+                                    extraSubscriptions = extraSubscriptions.map { it.trim() }.filter { it.isNotEmpty() },
+                                    hasDebt = hasDebt,
+                                    debtAmount = parsedDebtAmount,
+                                    debtNote = if (hasDebt) debtNote else ""
                                 )
                                 isSaving = false
                                 result.onSuccess { savedId ->
@@ -447,6 +459,56 @@ fun CustomerEditorScreen(
                     onClick = { status = PurchaseStatus.NOT_PURCHASED },
                     label = { Text(s.notPurchased, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
+                FilterChip(
+                    selected = hasDebt,
+                    onClick = { hasDebt = !hasDebt },
+                    label = {
+                        Text(
+                            if (s.isPersian) "بدهی" else "Debt",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                )
+            }
+
+            if (hasDebt) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        OutlinedTextField(
+                            value = debtAmountText,
+                            onValueChange = { debtAmountText = it },
+                            label = {
+                                Text(
+                                    if (s.isPersian) "مبلغ بدهی ($unitLabel)" else "Debt ($unitLabel)",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    OutlinedTextField(
+                        value = debtNote,
+                        onValueChange = { debtNote = it },
+                        label = {
+                            Text(
+                                if (s.isPersian) "یادداشت بدهی" else "Debt note",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
 
             Row(

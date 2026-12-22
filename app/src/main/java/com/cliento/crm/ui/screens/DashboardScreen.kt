@@ -29,7 +29,9 @@ import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.People
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -72,7 +74,8 @@ fun DashboardScreen(
     onOpenGroup: (Long) -> Unit,
     onOpenHistory: () -> Unit,
     onFilterPurchased: () -> Unit,
-    onFilterNotPurchased: () -> Unit
+    onFilterNotPurchased: () -> Unit,
+    onFilterDebts: () -> Unit
 ) {
     val s = LocalStrings.current
     val conversion = if (stats.totalCustomers > 0) {
@@ -173,19 +176,17 @@ fun DashboardScreen(
                 ) {
                     KpiCard(
                         title = s.totalCustomers,
-                        value = DigitUtils.localizeDigits(stats.totalCustomers.toString(), s.isPersian),
+                        value = DigitUtils.toAsciiDigits(stats.totalCustomers.toString()),
                         icon = Icons.Rounded.People,
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.weight(1f)
                     )
                     KpiCard(
-                        title = s.purchased,
-                        value = DigitUtils.localizeDigits(stats.purchasedCount.toString(), s.isPersian),
-                        icon = Icons.Rounded.CheckCircle,
-                        tint = MaterialTheme.colorScheme.secondary,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable(onClick = onFilterPurchased)
+                        title = if (s.isPersian) "کل اشتراک‌ها" else "Subscriptions",
+                        value = DigitUtils.toAsciiDigits(stats.totalSubscriptions.toString()),
+                        icon = Icons.Rounded.Subscriptions,
+                        tint = Color(0xFF6366F1),
+                        modifier = Modifier.weight(1f)
                     )
                 }
                 Row(
@@ -193,13 +194,36 @@ fun DashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     KpiCard(
+                        title = s.purchased,
+                        value = DigitUtils.toAsciiDigits(stats.purchasedCount.toString()),
+                        icon = Icons.Rounded.CheckCircle,
+                        tint = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(onClick = onFilterPurchased)
+                    )
+                    KpiCard(
                         title = s.notPurchased,
-                        value = DigitUtils.localizeDigits(stats.notPurchasedCount.toString(), s.isPersian),
+                        value = DigitUtils.toAsciiDigits(stats.notPurchasedCount.toString()),
                         icon = Icons.Rounded.Schedule,
                         tint = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier
                             .weight(1f)
                             .clickable(onClick = onFilterNotPurchased)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    KpiCard(
+                        title = if (s.isPersian) "بدهی‌ها (واریز نشده)" else "Unpaid Debts",
+                        value = DigitUtils.toAsciiDigits(stats.debtCount.toString()),
+                        icon = Icons.Rounded.WarningAmber,
+                        tint = Color(0xFFDC2626),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable(onClick = onFilterDebts)
                     )
                     KpiCard(
                         title = s.totalAmount,

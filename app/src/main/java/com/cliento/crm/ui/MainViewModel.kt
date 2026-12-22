@@ -176,6 +176,7 @@ class MainViewModel(
         tagId: Long? = null,
         onlyNoMessages: Boolean = false,
         onlyDeleted: Boolean = false,
+        onlyWithDebt: Boolean = false,
         lastMessageFrom: Long? = null
     ) {
         _customerFilter.value = CustomerFilter(
@@ -184,9 +185,14 @@ class MainViewModel(
             tagIds = if (tagId != null) setOf(tagId) else emptySet(),
             onlyNoMessages = onlyNoMessages,
             onlyDeleted = onlyDeleted,
+            onlyWithDebt = onlyWithDebt,
             lastMessageFrom = lastMessageFrom
         )
         _selectedCustomerIds.value = emptySet()
+    }
+
+    fun clearCustomerDebt(id: Long) = viewModelScope.launch {
+        repository.clearCustomerDebt(id)
     }
 
     // ---- Multi-select ----

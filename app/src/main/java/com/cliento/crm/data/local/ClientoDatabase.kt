@@ -20,7 +20,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SmsTemplateEntity::class,
         OperationLogEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -66,6 +66,15 @@ abstract class ClientoDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `customers` ADD COLUMN `has_debt` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `customers` ADD COLUMN `debt_amount` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `customers` ADD COLUMN `debt_note` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_customers_has_debt` ON `customers` (`has_debt`)")
+            }
+        }
+
         @Volatile
         private var instance: ClientoDatabase? = null
 
@@ -76,7 +85,7 @@ abstract class ClientoDatabase : RoomDatabase() {
                     ClientoDatabase::class.java,
                     DATABASE_NAME
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     // Never use fallbackToDestructiveMigration() to protect user data.
                     .build()
                     .also { instance = it }

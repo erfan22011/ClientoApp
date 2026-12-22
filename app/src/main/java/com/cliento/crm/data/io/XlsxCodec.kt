@@ -31,7 +31,8 @@ object XlsxCodec {
         headers: List<String>,
         rows: List<List<String>>,
         sheetName: String = "Customers",
-        rightToLeft: Boolean = true
+        rightToLeft: Boolean = true,
+        titleBanner: String? = null
     ) {
         val safeSheetName = escapeXml(sheetName.take(31).ifBlank { "Sheet1" })
         ZipOutputStream(outputStream).use { zip ->
@@ -40,7 +41,7 @@ object XlsxCodec {
             writeEntry(zip, "xl/workbook.xml", workbookXml(safeSheetName))
             writeEntry(zip, "xl/_rels/workbook.xml.rels", workbookRelsXml())
             writeEntry(zip, "xl/styles.xml", stylesXml())
-            writeEntry(zip, "xl/worksheets/sheet1.xml", sheetXml(headers, rows, rightToLeft))
+            writeEntry(zip, "xl/worksheets/sheet1.xml", sheetXml(headers, rows, rightToLeft, titleBanner))
         }
     }
 
@@ -372,56 +373,123 @@ object XlsxCodec {
 
     private fun stylesXml(): String = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-    <fonts count="2">
-        <font><sz val="11"/><name val="Calibri"/></font>
+    <fonts count="3">
+        <font><sz val="11"/><color rgb="FF0F172A"/><name val="Calibri"/></font>
         <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+        <font><b/><sz val="14"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
     </fonts>
-    <fills count="3">
+    <fills count="5">
         <fill><patternFill patternType="none"/></fill>
         <fill><patternFill patternType="gray125"/></fill>
+        <fill><patternFill patternType="solid"><fgColor rgb="FF0D9488"/><bgColor indexed="64"/></patternFill></fill>
+        <fill><patternFill patternType="solid"><fgColor rgb="FFF1F5F9"/><bgColor indexed="64"/></patternFill></fill>
         <fill><patternFill patternType="solid"><fgColor rgb="FF0F4C81"/><bgColor indexed="64"/></patternFill></fill>
     </fills>
-    <borders count="1">
+    <borders count="2">
         <border><left/><right/><top/><bottom/><diagonal/></border>
+        <border>
+            <left style="thin"><color rgb="FFCBD5E1"/></left>
+            <right style="thin"><color rgb="FFCBD5E1"/></right>
+            <top style="thin"><color rgb="FFCBD5E1"/></top>
+            <bottom style="thin"><color rgb="FFCBD5E1"/></bottom>
+            <diagonal/>
+        </border>
     </borders>
     <cellStyleXfs count="1">
         <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
     </cellStyleXfs>
-    <cellXfs count="2">
-        <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
-        <xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/>
+    <cellXfs count="5">
+        <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>
+        <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+        <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+        <xf numFmtId="0" fontId="0" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+        <xf numFmtId="0" fontId="2" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
     </cellXfs>
 </styleSheet>"""
 
-    private fun sheetXml(headers: List<String>, rows: List<List<String>>, rightToLeft: Boolean): String {
+    private fun sheetXml(
+        headers: List<String>,
+        rows: List<List<String>>,
+        rightToLeft: Boolean,
+        titleBanner: String? = null
+    ): String {
         val sb = StringBuilder(4096)
+        val colCount = maxOf(headers.size, 1)
+        val lastColLetter = columnLetter(colCount - 1)
+        val hasBanner = !titleBanner.isNullOrBlank()
+        val headerRowNum = if (hasBanner) 2 else 1
+
         sb.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
         sb.append("""<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">""")
         sb.append("""<sheetViews><sheetView workbookViewId="0" rightToLeft="${if (rightToLeft) "1" else "0"}"/></sheetViews>""")
+
+        // Comfortable column widths for Persian/English readability
+        sb.append("<cols>")
+        for (idx in 0 until colCount) {
+            val colNum = idx + 1
+            val width = when (idx) {
+                0 -> 20
+                1 -> 24
+                2 -> 28
+                3 -> 16
+                4 -> 15
+                5, 6 -> 18
+                7 -> 26
+                8 -> 16
+                9 -> 18
+                10 -> 15
+                11 -> 24
+                else -> 18
+            }
+            sb.append("""<col min="$colNum" max="$colNum" width="$width" customWidth="1"/>""")
+        }
+        sb.append("</cols>")
         sb.append("<sheetData>")
 
+        // Optional branded banner row (Row 1, merged A1:<lastCol>1, style s="4")
+        if (hasBanner) {
+            val escapedBanner = escapeXml(sanitizeForExport(titleBanner!!))
+            sb.append("""<row r="1" ht="34" customHeight="1">""")
+            for (colIndex in 0 until colCount) {
+                val ref = "${columnLetter(colIndex)}1"
+                if (colIndex == 0) {
+                    sb.append("""<c r="$ref" s="4" t="inlineStr"><is><t xml:space="preserve">$escapedBanner</t></is></c>""")
+                } else {
+                    sb.append("""<c r="$ref" s="4"/>""")
+                }
+            }
+            sb.append("</row>")
+        }
+
         // Header row (style s="1")
-        sb.append("""<row r="1">""")
+        sb.append("""<row r="$headerRowNum" ht="26" customHeight="1">""")
         headers.forEachIndexed { colIndex, header ->
-            val ref = "${columnLetter(colIndex)}1"
+            val ref = "${columnLetter(colIndex)}$headerRowNum"
             val escaped = escapeXml(sanitizeForExport(header))
             sb.append("""<c r="$ref" s="1" t="inlineStr"><is><t xml:space="preserve">$escaped</t></is></c>""")
         }
         sb.append("</row>")
 
-        // Data rows
+        // Data rows with zebra striping and borders on every cell (s="2" even, s="3" odd)
         rows.forEachIndexed { rowIdx, row ->
-            val r = rowIdx + 2
-            sb.append("""<row r="$r">""")
-            row.forEachIndexed { colIndex, value ->
+            val r = headerRowNum + 1 + rowIdx
+            val styleId = if (rowIdx % 2 == 0) "2" else "3"
+            sb.append("""<row r="$r" ht="22" customHeight="1">""")
+            val maxCols = maxOf(colCount, row.size)
+            for (colIndex in 0 until maxCols) {
+                val value = row.getOrNull(colIndex).orEmpty()
                 val ref = "${columnLetter(colIndex)}$r"
                 val escaped = escapeXml(sanitizeForExport(value))
-                sb.append("""<c r="$ref" t="inlineStr"><is><t xml:space="preserve">$escaped</t></is></c>""")
+                sb.append("""<c r="$ref" s="$styleId" t="inlineStr"><is><t xml:space="preserve">$escaped</t></is></c>""")
             }
             sb.append("</row>")
         }
 
-        sb.append("</sheetData></worksheet>")
+        sb.append("</sheetData>")
+        if (hasBanner && colCount > 1) {
+            sb.append("""<mergeCells count="1"><mergeCell ref="A1:${lastColLetter}1"/></mergeCells>""")
+        }
+        sb.append("</worksheet>")
         return sb.toString()
     }
 }

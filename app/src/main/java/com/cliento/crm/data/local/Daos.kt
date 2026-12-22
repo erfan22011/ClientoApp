@@ -158,8 +158,17 @@ interface CustomerDao {
         """
         SELECT
             COUNT(CASE WHEN is_deleted = 0 THEN 1 END) AS totalCustomers,
+            (
+                COUNT(CASE WHEN is_deleted = 0 AND subscription_name != '' THEN 1 END) +
+                (
+                    SELECT COUNT(*) FROM customer_subscriptions cs
+                    INNER JOIN customers c2 ON c2.id = cs.customer_id
+                    WHERE c2.is_deleted = 0 AND cs.subscription_name != ''
+                )
+            ) AS totalSubscriptions,
             COUNT(CASE WHEN is_deleted = 0 AND purchase_status = 'PURCHASED' THEN 1 END) AS purchasedCount,
             COUNT(CASE WHEN is_deleted = 0 AND purchase_status = 'NOT_PURCHASED' THEN 1 END) AS notPurchasedCount,
+            COUNT(CASE WHEN is_deleted = 0 AND has_debt = 1 THEN 1 END) AS debtCount,
             COALESCE(SUM(CASE WHEN is_deleted = 0 AND purchase_status = 'PURCHASED' THEN purchase_amount ELSE 0 END), 0) AS totalAmount,
             COUNT(CASE WHEN is_deleted = 0 AND last_message_at IS NULL THEN 1 END) AS noMessageCount,
             COUNT(CASE WHEN is_deleted = 1 THEN 1 END) AS deletedCount,
@@ -168,6 +177,9 @@ interface CustomerDao {
         """
     )
     fun observeDashboardStats(recentSince: Long): Flow<DashboardStats>
+
+    @Query("UPDATE customers SET has_debt = :hasDebt, debt_amount = :debtAmount, debt_note = :debtNote, updated_at = :updatedAt WHERE id = :id")
+    suspend fun updateDebtStatus(id: Long, hasDebt: Boolean, debtAmount: Long, debtNote: String, updatedAt: Long)
 }
 
 @Dao

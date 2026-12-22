@@ -71,4 +71,29 @@ class XlsxCodecTest {
         assertEquals(0, preview.errorRows.size)
         assertEquals(PurchaseStatus.PURCHASED, preview.validNewRows[0].purchaseStatus)
     }
+
+    @Test
+    fun writesBrandedBannerAndImportsItBackwardsCompatibly() {
+        val headers = CustomerExcelMapper.exportHeadersFa
+        val rows = listOf(
+            listOf("مشتری تست", "09120000003", "test_sub_1", "خریداری شده", "100000", "", "", "یادداشت", "2026-12-22", "پرداخت نشده (بدهی)", "50000", "تسویه پایان ماه")
+        )
+        val out = ByteArrayOutputStream()
+        XlsxCodec.write(
+            outputStream = out,
+            headers = headers,
+            rows = rows,
+            sheetName = "مشتریان",
+            rightToLeft = true,
+            titleBanner = "خروجی برنامه Cliento | کلاینتو"
+        )
+        val parsed = XlsxCodec.read(out.toByteArray().inputStream())
+        assertEquals("خروجی برنامه Cliento | کلاینتو", parsed[0][0])
+        assertEquals(headers.first(), parsed[1][0])
+
+        val preview = CustomerExcelMapper.parseRows(parsed, emptySet())
+        assertEquals(1, preview.validNewRows.size)
+        assertEquals(0, preview.errorRows.size)
+        assertEquals("test_sub_1", preview.validNewRows[0].subscriptionName)
+    }
 }

@@ -48,7 +48,8 @@ enum class OperationType {
         Index(value = ["last_message_at"]),
         Index(value = ["created_at"]),
         Index(value = ["updated_at"]),
-        Index(value = ["normalized_name"])
+        Index(value = ["normalized_name"]),
+        Index(value = ["has_debt"])
     ]
 )
 data class CustomerEntity(
@@ -83,7 +84,13 @@ data class CustomerEntity(
     @ColumnInfo(name = "is_deleted")
     val isDeleted: Boolean = false,
     @ColumnInfo(name = "deleted_at")
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    @ColumnInfo(name = "has_debt")
+    val hasDebt: Boolean = false,
+    @ColumnInfo(name = "debt_amount")
+    val debtAmount: Long = 0L,
+    @ColumnInfo(name = "debt_note")
+    val debtNote: String = ""
 )
 
 @Serializable

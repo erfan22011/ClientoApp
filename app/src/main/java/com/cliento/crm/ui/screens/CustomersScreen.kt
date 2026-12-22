@@ -35,13 +35,16 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.Subscriptions
 import androidx.compose.material.icons.rounded.ViewAgenda
 import androidx.compose.material.icons.rounded.ViewList
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -121,6 +124,7 @@ fun CustomersScreen(
     onOpenDetail: (Long) -> Unit,
     onEditCustomer: (Long) -> Unit,
     onQuickSms: (CustomerWithRelations) -> Unit,
+    onDebtReminderSms: (CustomerWithRelations) -> Unit,
     onBulkSms: () -> Unit,
     onBulkExport: () -> Unit,
     onBulkDelete: () -> Unit,
@@ -287,6 +291,24 @@ fun CustomersScreen(
                                 }
                             }
                             FilterChip(
+                                selected = filter.onlyWithDebt,
+                                onClick = { onUpdateFilter { it.copy(onlyWithDebt = !it.onlyWithDebt) } },
+                                label = {
+                                    Text(
+                                        if (s.isPersian) "بدهی‌ها" else "Debts",
+                                        color = if (filter.onlyWithDebt) Color(0xFFDC2626) else Color.Unspecified
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Rounded.WarningAmber,
+                                        null,
+                                        tint = Color(0xFFDC2626),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            )
+                            FilterChip(
                                 selected = filter.onlyDeleted,
                                 onClick = { onUpdateFilter { it.copy(onlyDeleted = !it.onlyDeleted) } },
                                 label = { Text(if (filter.onlyDeleted) s.trash else s.activeCustomers) }
@@ -407,6 +429,7 @@ fun CustomersScreen(
                                 },
                                 onLongClick = { onToggleSelect(item.customer.id) },
                                 onSms = { onQuickSms(item) },
+                                onDebtReminderSms = { onDebtReminderSms(item) },
                                 onEdit = { onEditCustomer(item.customer.id) }
                             )
                         } else {
@@ -552,25 +575,38 @@ private fun ModernCustomerCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onSms: () -> Unit,
+    onDebtReminderSms: () -> Unit,
     onEdit: () -> Unit
 ) {
     val s = LocalStrings.current
     val c = item.customer
+    val allSubs = item.allSubscriptions
+    val isMultiSub = allSubs.size > 1
+    val hasDebt = c.hasDebt
     val displayTitle = c.fullName.ifBlank { c.subscriptionName }
     val isPurchased = c.purchaseStatus == PurchaseStatus.PURCHASED
     val statusColor = if (isPurchased) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.tertiary
+    val debtRed = Color(0xFFDC2626)
+    val multiAccent = Color(0xFF4F46E5)
+
+    val cardBorderColor = when {
+        isSelected -> MaterialTheme.colorScheme.primary
+        hasDebt -> debtRed.copy(alpha = 0.65f)
+        isMultiSub -> multiAccent.copy(alpha = 0.45f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+    }
+    val cardBorderWidth = if (isSelected || hasDebt || isMultiSub) 1.4.dp else 1.dp
+    val cardBgColor = when {
+        isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        hasDebt -> debtRed.copy(alpha = 0.045f)
+        isMultiSub -> multiAccent.copy(alpha = 0.04f)
+        else -> MaterialTheme.colorScheme.surface
+    }
 
     Card(
         shape = RoundedCornerShape(18.dp),
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (isSelected) MaterialTheme.colorScheme.primary
-            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
-        ),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-            else MaterialTheme.colorScheme.surface
-        ),
+        border = BorderStroke(width = cardBorderWidth, color = cardBorderColor),
+        colors = CardDefaults.cardColors(containerColor = cardBgColor),
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onClick, onLongClick = onLongClick)
@@ -584,25 +620,68 @@ private fun ModernCustomerCard(
                         modifier = Modifier
                             .size(42.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .background(
+                                when {
+                                    hasDebt -> debtRed.copy(alpha = 0.14f)
+                                    isMultiSub -> multiAccent.copy(alpha = 0.14f)
+                                    else -> MaterialTheme.colorScheme.primaryContainer
+                                }
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = displayTitle.trim().take(1).ifEmpty { "?" },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = when {
+                                hasDebt -> debtRed
+                                isMultiSub -> multiAccent
+                                else -> MaterialTheme.colorScheme.onPrimaryContainer
+                            }
                         )
                     }
                 }
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = displayTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = displayTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (hasDebt) debtRed else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (isMultiSub) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = multiAccent.copy(alpha = 0.14f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Subscriptions,
+                                        contentDescription = null,
+                                        tint = multiAccent,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(
+                                        text = if (s.isPersian) "چندتایی • ${allSubs.size}" else "Multi • ${allSubs.size}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = multiAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         val phoneText = if (item.extraPhones.isNotEmpty()) {
                             "${PhoneNormalizer.formatForDisplay(c.phoneNumber)} (+${item.extraPhones.size})"
@@ -621,15 +700,86 @@ private fun ModernCustomerCard(
                 }
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = statusColor.copy(alpha = 0.14f)
+                    color = if (hasDebt) debtRed.copy(alpha = 0.14f) else statusColor.copy(alpha = 0.14f)
                 ) {
                     Text(
-                        text = if (isPurchased) s.purchased else s.notPurchased,
+                        text = when {
+                            hasDebt -> if (s.isPersian) "پرداخت نشده" else "Unpaid"
+                            isPurchased -> s.purchased
+                            else -> s.notPurchased
+                        },
                         style = MaterialTheme.typography.labelSmall,
-                        color = statusColor,
+                        color = if (hasDebt) debtRed else statusColor,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
+                }
+            }
+
+            // Debt alert row with reminder SMS button
+            if (hasDebt) {
+                Spacer(Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = debtRed.copy(alpha = 0.09f),
+                    border = BorderStroke(1.dp, debtRed.copy(alpha = 0.3f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            val debtTitle = if (s.isPersian) {
+                                "کاربر ${c.subscriptionName} پرداخت انجام نشده"
+                            } else {
+                                "${c.subscriptionName} — payment unpaid"
+                            }
+                            Text(
+                                text = debtTitle,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = debtRed,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val debtMeta = buildList {
+                                if (c.debtAmount > 0L) add(CurrencyFormatter.format(c.debtAmount, currency, s.isPersian))
+                                if (c.debtNote.isNotBlank()) add(c.debtNote)
+                            }.joinToString(" • ")
+                            if (debtMeta.isNotBlank()) {
+                                Text(
+                                    text = debtMeta,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = debtRed.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        if (!c.isDeleted && !selectionActive) {
+                            Spacer(Modifier.width(6.dp))
+                            TextButton(
+                                onClick = onDebtReminderSms,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = debtRed,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = if (s.isPersian) "یادآوری" else "Remind",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = debtRed,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -640,21 +790,32 @@ private fun ModernCustomerCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    if (c.subscriptionName.isNotBlank()) {
-                        val subText = if (item.extraSubscriptions.isNotEmpty()) {
-                            "${c.subscriptionName} (+${item.extraSubscriptions.size})"
-                        } else {
-                            c.subscriptionName
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    allSubs.forEachIndexed { idx, subName ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (isMultiSub) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(if (hasDebt) debtRed.copy(alpha = 0.7f) else multiAccent.copy(alpha = 0.75f))
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(
+                                text = subName,
+                                style = if (idx == 0) MaterialTheme.typography.bodySmall else MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isMultiSub) FontWeight.Medium else FontWeight.Normal,
+                                color = if (isMultiSub) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        Text(
-                            text = subText,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         text = CurrencyFormatter.format(c.purchaseAmount, currency, s.isPersian),
                         style = MaterialTheme.typography.titleSmall,

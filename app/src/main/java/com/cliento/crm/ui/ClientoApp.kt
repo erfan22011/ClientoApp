@@ -284,6 +284,10 @@ private fun ClientoMainScaffold(
                         onFilterNotPurchased = {
                             viewModel.applyQuickFilter(purchaseStatus = PurchaseStatus.NOT_PURCHASED)
                             navigateToTab(Routes.CUSTOMERS)
+                        },
+                        onFilterDebts = {
+                            viewModel.applyQuickFilter(onlyWithDebt = true)
+                            navigateToTab(Routes.CUSTOMERS)
                         }
                     )
                 }
@@ -317,6 +321,16 @@ private fun ClientoMainScaffold(
                             val ok = MainViewModel.openSmsComposer(context, item.customer.phoneNumber, "")
                             if (ok) {
                                 viewModel.recordSmsPrepared(1, "Quick SMS for $label")
+                            } else {
+                                viewModel.emitMessage(s.noSmsAppError)
+                            }
+                        },
+                        onDebtReminderSms = { item ->
+                            val subs = item.allSubscriptions.joinToString(" و ").ifBlank { item.customer.fullName }
+                            val reminderBody = "سلام وقت بخیر یادآوری واریزی ($subs) 🙏🌹"
+                            val ok = MainViewModel.openSmsComposer(context, item.customer.phoneNumber, reminderBody)
+                            if (ok) {
+                                viewModel.recordSmsPrepared(1, "Debt reminder SMS for $subs")
                             } else {
                                 viewModel.emitMessage(s.noSmsAppError)
                             }
@@ -508,6 +522,20 @@ private fun ClientoMainScaffold(
                             } else {
                                 viewModel.emitMessage(s.noSmsAppError)
                             }
+                        },
+                        onDebtReminderSms = { item ->
+                            val subs = item.allSubscriptions.joinToString(" و ").ifBlank { item.customer.fullName }
+                            val reminderBody = "سلام وقت بخیر یادآوری واریزی ($subs) 🙏🌹"
+                            val ok = MainViewModel.openSmsComposer(context, item.customer.phoneNumber, reminderBody)
+                            if (ok) {
+                                viewModel.recordSmsPrepared(1, "Debt reminder SMS for $subs")
+                            } else {
+                                viewModel.emitMessage(s.noSmsAppError)
+                            }
+                        },
+                        onClearDebt = { cid ->
+                            viewModel.clearCustomerDebt(cid)
+                            viewModel.emitMessage(if (s.isPersian) "بدهی با موفقیت تسویه شد." else "Debt marked as paid.")
                         },
                         onMarkMessageSent = { cid, details ->
                             viewModel.confirmSmsSent(listOf(cid), details)

@@ -53,7 +53,10 @@ object CustomerExcelMapper {
         "گروه‌ها",
         "برچسب‌ها",
         "یادداشت",
-        "تاریخ آخرین پیام"
+        "تاریخ آخرین پیام",
+        "وضعیت پرداخت",
+        "مبلغ بدهی",
+        "یادداشت بدهی"
     )
 
     val exportHeadersEn = listOf(
@@ -65,7 +68,10 @@ object CustomerExcelMapper {
         "Groups",
         "Tags",
         "Notes",
-        "Last Message Date"
+        "Last Message Date",
+        "Payment Status",
+        "Debt Amount",
+        "Debt Note"
     )
 
     fun parseRows(
@@ -76,14 +82,31 @@ object CustomerExcelMapper {
             return ImportPreview(0, emptyList(), emptyList(), emptyList())
         }
 
-        // Detect header row by checking first row for common keywords
-        val firstRow = rawRows.first()
+        // Skip optional branded banner row ("خروجی برنامه Cliento | کلاینتو")
+        val firstNonBlankIdx = rawRows.indexOfFirst { row -> row.any { it.isNotBlank() } }
+        if (firstNonBlankIdx == -1) {
+            return ImportPreview(0, emptyList(), emptyList(), emptyList())
+        }
+        val afterBanner = rawRows.drop(firstNonBlankIdx).let { list ->
+            val topText = DigitUtils.normalizeForSearch(list.first().joinToString(" "))
+            if (topText.contains("cliento") || topText.contains("کلاینتو") || topText.contains("خروجی برنامه")) {
+                list.drop(1)
+            } else {
+                list
+            }
+        }
+        if (afterBanner.isEmpty()) {
+            return ImportPreview(0, emptyList(), emptyList(), emptyList())
+        }
+
+        // Detect header row by checking first remaining row for common keywords
+        val firstRow = afterBanner.first()
         val hasHeader = firstRow.any { cell ->
             val norm = DigitUtils.normalizeForSearch(cell)
             norm.contains("name") || norm.contains("phone") || norm.contains("نام") || norm.contains("شماره") || norm.contains("موبایل") || norm.contains("تلفن")
         }
 
-        val dataRows = if (hasHeader) rawRows.drop(1) else rawRows
+        val dataRows = if (hasHeader) afterBanner.drop(1) else afterBanner
         val seenPhones = mutableSetOf<String>()
         val validNew = mutableListOf<ParsedImportRow>()
         val duplicatesDb = mutableListOf<ParsedImportRow>()
